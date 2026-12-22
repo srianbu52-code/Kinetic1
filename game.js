@@ -12,10 +12,13 @@
   const stabilizeBtn = document.getElementById("stabilizeBtn");
   const shiftBtn = document.getElementById("shiftBtn");
   const startOverlay = document.getElementById("startOverlay");
+  const howToPlayOverlay = document.getElementById("howToPlayOverlay");
   const levelSelectOverlay = document.getElementById("levelSelectOverlay");
   const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
+  const openHowToPlayBtn = document.getElementById("openHowToPlayBtn");
+  const closeHowToPlayBtn = document.getElementById("closeHowToPlayBtn");
   const openLevelSelectBtn = document.getElementById("openLevelSelectBtn");
   const closeLevelSelectBtn = document.getElementById("closeLevelSelectBtn");
   const lcLevelSelectBtn = document.getElementById("lcLevelSelectBtn");
@@ -724,6 +727,14 @@
   startBtn.addEventListener("click", () => startGame(1));
   nextLevelBtn.addEventListener("click", continueToNextLevel);
   retryBtn.addEventListener("click", () => startGame(level));
+  openHowToPlayBtn.addEventListener("click", () => {
+    startOverlay.classList.add("hidden");
+    howToPlayOverlay.classList.remove("hidden");
+  });
+  closeHowToPlayBtn.addEventListener("click", () => {
+    howToPlayOverlay.classList.add("hidden");
+    startOverlay.classList.remove("hidden");
+  });
   openLevelSelectBtn.addEventListener("click", openLevelSelect);
   closeLevelSelectBtn.addEventListener("click", () => {
     levelSelectOverlay.classList.add("hidden");

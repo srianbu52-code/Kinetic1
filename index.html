@@ -56,11 +56,48 @@
         <span class="play-btn-text">PLAY</span>
       </button>
       <button class="secondary-btn" id="openLevelSelectBtn">LEVEL SELECT</button>
+      <button class="secondary-btn" id="openHowToPlayBtn">HOW TO PLAY</button>
       <div class="key-hints">
         <div><kbd>SPACE</kbd> / <kbd>LMB</kbd> Accelerate</div>
         <div><kbd>S</kbd> / <kbd>RMB</kbd> Stabilize</div>
         <div><kbd>SHIFT</kbd> / <kbd>ENTER</kbd> Shift Gear</div>
       </div>
+    </div>
+  </div>
+
+  <!-- How to Play overlay (scrollable) -->
+  <div class="overlay hidden" id="howToPlayOverlay">
+    <div class="panel panel-wide">
+      <div class="badge">FIELD MANUAL</div>
+      <h2>HOW TO PLAY</h2>
+      <div class="howto-scroll">
+        <div class="howto-section">
+          <h3>🎮 CONTROLS</h3>
+          <p><kbd>SPACE</kbd> / <kbd>W</kbd> / <kbd>UP</kbd> or <strong>Hold Left-Click</strong> — Accelerate flywheels (<code>GAS</code>).</p>
+          <p><kbd>S</kbd> / <kbd>DOWN</kbd> / <kbd>B</kbd> or <strong>Hold Right-Click</strong> — Engage stabilizer & cool heat (<code>STABILIZE</code>).</p>
+          <p><kbd>SHIFT</kbd> / <kbd>ENTER</kbd> / <kbd>E</kbd> — Shift gear inside the glowing green zone (<code>SHIFT</code>).</p>
+        </div>
+        <div class="howto-section">
+          <h3>⚡ RPM & SHIFTING</h3>
+          <p>Hold throttle to climb through RPM. Shift inside the glowing <strong>green arc</strong> for a <strong>PERFECT</strong> shift (+score, +combo, cools heat). Shifting slightly outside gives a <strong>GOOD</strong> shift.</p>
+          <p>Both flywheels (<code>FW-L</code> and <code>FW-R</code>) have their own RPM gauges. Because <code>FW-R</code> is smaller, it spins faster.</p>
+        </div>
+        <div class="howto-section">
+          <h3>🔥 REDLINE & OVER-SPEED</h3>
+          <p>Pushing past the redline (<code>7600</code> RPM in Level 1, <code>7100</code> RPM in Level 2+) builds engine <strong>HEAT</strong>. If heat reaches <strong>100%</strong>, the engine fails. Shift or stabilize before it blows!</p>
+        </div>
+        <div class="howto-section">
+          <h3>💨 WIND GUSTS & LULLS</h3>
+          <p><strong>Tailwind Gust (Green):</strong> Pushes both flywheels faster toward redline.</p>
+          <p><strong>Headwind Gust (Purple):</strong> Drags flywheels slower—apply more throttle.</p>
+          <p><strong>Calm Lull:</strong> Minimal wind effect for clean, steady shifting.</p>
+        </div>
+        <div class="howto-section">
+          <h3>🧭 GRAVITY SHIFTS</h3>
+          <p>Every <strong>5 valid actions</strong> (<code>PERFECT</code> or <code>GOOD</code> shifts), gravity rotates <strong>90° clockwise</strong> (<code>↓ DOWN → ← LEFT → ↑ UP → → RIGHT</code>). Watch the glowing amber chevron and the <code>ACTIONS X/5</code> counter!</p>
+        </div>
+      </div>
+      <button class="secondary-btn" id="closeHowToPlayBtn">BACK TO MENU</button>
     </div>
   </div>
 
