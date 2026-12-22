@@ -604,19 +604,22 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline
-      if (rpm >= REDLINE_RPM) {
+      // Heat buildup above redline (over-speed detection)
+      const isOverSpeed = rpm >= REDLINE_RPM;
+      if (isOverSpeed) {
         const overRatio = (rpm - REDLINE_RPM) / (MAX_RPM - REDLINE_RPM);
-        heat += (22 + overRatio * 48) * dt;
-        if (Math.random() < dt * 8) {
-          playTone(820, 0.04, "square", 0.025);
+        heat += (26 + overRatio * 54) * dt;
+        shake = Math.max(shake, 2.2 + overRatio * 4.5);
+        if (Math.random() < dt * 9) {
+          playTone(860 + overRatio * 220, 0.045, "square", 0.03);
         }
       } else {
         heat = Math.max(0, heat - 14 * dt);
       }
 
       if (heat >= 100) {
-        endGame("OVER-REV");
+        document.getElementById("endBadge").textContent = "ENGINE OVER-SPEED";
+        endGame("REDLINE FAILURE");
       }
 
       if (speedKmh > topSpeed) topSpeed = speedKmh;
@@ -929,6 +932,34 @@
       ctx.shadowBlur = throttling || stabilizing || rpm >= REDLINE_RPM ? 10 : 0;
       ctx.shadowColor = statusColor;
       ctx.fillText(statusLabel, cx, statusY);
+      ctx.restore();
+    }
+
+    // Pulsing redline danger vignette & warning banner
+    if (mode === "playing" && (rpm >= REDLINE_RPM || heat >= 75)) {
+      const dangerLevel = Math.min(1, Math.max(0, (heat - 25) / 75));
+      const pulse = 0.55 + Math.sin(performance.now() * 0.018) * 0.45;
+      const edgeGrad = ctx.createRadialGradient(
+        cx, cy, Math.min(width, height) * 0.25,
+        cx, cy, Math.max(width, height) * 0.65
+      );
+      edgeGrad.addColorStop(0, "rgba(255, 56, 92, 0)");
+      edgeGrad.addColorStop(1, `rgba(255, 32, 72, ${(0.18 + dangerLevel * 0.34) * pulse})`);
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(-30, -30, width + 60, height + 60);
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `900 ${Math.max(13, Math.round(radius * 0.085))}px system-ui, sans-serif`;
+      ctx.fillStyle = `rgba(255, 76, 108, ${0.7 + pulse * 0.3})`;
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = "#ff385c";
+      ctx.fillText(
+        `⚠ OVER-SPEED! SHIFT OR STABILIZE (${Math.round(heat)}%)`,
+        cx,
+        Math.max(76, cy - radius * 1.18)
+      );
       ctx.restore();
     }
 
