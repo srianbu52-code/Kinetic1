@@ -473,6 +473,9 @@
       playTone(587.33, 0.24, "triangle", 0.12, 880);
       syncHud();
 
+      levelCompleteOverlay.querySelector(".badge").textContent = "TUTORIAL CLEARED";
+      levelCompleteOverlay.querySelector("h2").innerHTML = "LEVEL 1<br />COMPLETE";
+      nextLevelBtn.textContent = "CONTINUE TO LEVEL 2";
       lcScore.textContent = score.toLocaleString();
       lcObjectives.textContent = "3 / 3";
       lcPerfects.textContent = String(perfects);
