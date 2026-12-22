@@ -674,7 +674,7 @@
 
       levelCompleteOverlay.querySelector(".badge").textContent = "STAGE CLEARED";
       levelCompleteOverlay.querySelector("h2").innerHTML = "LEVEL 2<br />COMPLETE";
-      nextLevelBtn.textContent = "ENTER ENDLESS OVERDRIVE";
+      nextLevelBtn.textContent = "CONTINUE TO LEVEL 3";
       lcScore.textContent = score.toLocaleString();
       lcObjectives.textContent = "3 / 3";
       lcPerfects.textContent = String(perfects);
