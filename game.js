@@ -629,6 +629,9 @@
     ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
+    // Two connected rotating flywheels flanking the dial
+    drawConnectedFlywheels(cx, cy, radius);
+
     // Animated mechanical crank and rotating shaft (lower steampunk assembly)
     drawCrankAndShaft(cx, cy, radius);
 
@@ -828,6 +831,135 @@
       ctx.fillRect(-30, -30, width + 60, height + 60);
       ctx.globalAlpha = 1;
     }
+
+    ctx.restore();
+  }
+
+  function drawConnectedFlywheels(cx, cy, radius) {
+    const offsetX = Math.min(width * 0.34, radius * 1.62);
+    const fy = cy - radius * 0.04;
+    const rLeft = Math.max(36, radius * 0.42);
+    const rRight = Math.max(30, radius * 0.34);
+    const lx = cx - offsetX;
+    const rx = cx + offsetX;
+
+    // Right wheel spins faster proportionally to preserve belt surface speed
+    const angleLeft = crankAngle * 0.72;
+    const angleRight = angleLeft * (rLeft / rRight);
+
+    ctx.save();
+
+    // --- Connecting Drive Belt (upper & lower tangents) ---
+    const beltOffsetTop = ((crankAngle * rLeft * 0.72) % 20 + 20) % 20;
+    ctx.strokeStyle = "rgba(28, 22, 16, 0.92)";
+    ctx.lineWidth = Math.max(7, radius * 0.042);
+    ctx.beginPath();
+    ctx.moveTo(lx, fy - rLeft * 0.94);
+    ctx.lineTo(rx, fy - rRight * 0.94);
+    ctx.moveTo(lx, fy + rLeft * 0.94);
+    ctx.lineTo(rx, fy + rRight * 0.94);
+    ctx.stroke();
+
+    // Animated metallic belt links/treads along top & bottom runs
+    ctx.save();
+    ctx.strokeStyle = "rgba(242, 200, 107, 0.65)";
+    ctx.lineWidth = Math.max(3, radius * 0.018);
+    ctx.setLineDash([8, 12]);
+    ctx.lineDashOffset = -beltOffsetTop;
+    ctx.beginPath();
+    ctx.moveTo(lx, fy - rLeft * 0.94);
+    ctx.lineTo(rx, fy - rRight * 0.94);
+    ctx.stroke();
+
+    ctx.lineDashOffset = beltOffsetTop;
+    ctx.beginPath();
+    ctx.moveTo(lx, fy + rLeft * 0.94);
+    ctx.lineTo(rx, fy + rRight * 0.94);
+    ctx.stroke();
+    ctx.restore();
+
+    // Helper to draw a detailed brass flywheel
+    function drawFlywheel(x, y, r, angle, neonColor) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      // Outer neon rim glow
+      ctx.save();
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = neonColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.03, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = neonColor;
+      ctx.stroke();
+      ctx.restore();
+
+      // Heavy outer brass flywheel rim
+      const rimGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.15, 0, 0, r);
+      rimGrad.addColorStop(0, "#ffe896");
+      rimGrad.addColorStop(0.55, "#c5922e");
+      rimGrad.addColorStop(0.88, "#6e4911");
+      rimGrad.addColorStop(1, "#332006");
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+
+      // Dark recessed inner web
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 10, 18, 0.9)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255, 224, 130, 0.45)";
+      ctx.stroke();
+
+      // 6 curved cast-iron/brass spokes
+      ctx.strokeStyle = rimGrad;
+      ctx.lineWidth = Math.max(5, r * 0.12);
+      ctx.lineCap = "round";
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * 0.22, Math.sin(a) * r * 0.22);
+        ctx.quadraticCurveTo(
+          Math.cos(a + 0.28) * r * 0.52,
+          Math.sin(a + 0.28) * r * 0.52,
+          Math.cos(a + 0.1) * r * 0.76,
+          Math.sin(a + 0.1) * r * 0.76
+        );
+        ctx.stroke();
+      }
+
+      // Rim rivets
+      ctx.fillStyle = "#ffe484";
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.89, Math.sin(a) * r * 0.89, Math.max(1.6, r * 0.028), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Center axle hub
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = rimGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0f1a";
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = neonColor;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    drawFlywheel(lx, fy, rLeft, angleLeft, "rgba(0, 212, 255, 0.7)");
+    drawFlywheel(rx, fy, rRight, angleRight, "rgba(168, 85, 247, 0.72)");
 
     ctx.restore();
   }
