@@ -443,3 +443,80 @@ kbd {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+
+.panel-wide {
+  width: min(92vw, 560px);
+}
+
+.secondary-btn {
+  width: 100%;
+  max-width: 260px;
+  margin: 12px auto 0;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(12, 18, 28, 0.65);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  display: block;
+  transition: border-color 0.18s ease, transform 0.14s ease, background 0.18s ease;
+}
+
+.secondary-btn:hover {
+  border-color: var(--accent);
+  background: rgba(0, 229, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 520px) {
+  .level-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.level-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 12px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.level-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 10px 26px rgba(0, 229, 255, 0.2);
+}
+
+.level-num {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--accent);
+  line-height: 1;
+}
+
+.level-card strong {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+.level-card small {
+  font-size: 10px;
+  color: var(--muted);
+}

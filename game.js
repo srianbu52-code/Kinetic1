@@ -12,9 +12,14 @@
   const stabilizeBtn = document.getElementById("stabilizeBtn");
   const shiftBtn = document.getElementById("shiftBtn");
   const startOverlay = document.getElementById("startOverlay");
+  const levelSelectOverlay = document.getElementById("levelSelectOverlay");
   const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
+  const openLevelSelectBtn = document.getElementById("openLevelSelectBtn");
+  const closeLevelSelectBtn = document.getElementById("closeLevelSelectBtn");
+  const lcLevelSelectBtn = document.getElementById("lcLevelSelectBtn");
+  const goLevelSelectBtn = document.getElementById("goLevelSelectBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const retryBtn = document.getElementById("retryBtn");
   const lcScore = document.getElementById("lcScore");
@@ -333,7 +338,7 @@
     feedbackLife = 0.85;
   }
 
-  function startGame() {
+  function startGame(targetLevel = 1) {
     ensureAudio();
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume();
@@ -351,13 +356,14 @@
     perfects = 0;
     actionCount = 0;
     gravityIndex = 0;
-    level = 1;
+    level = targetLevel;
     tutorialSteps = { accel: false, shift: false, stabilize: false };
     level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
     level2PerfectStart = 0;
     level2GravityFlipped = false;
     stabilizeHoldTime = 0;
     throttling = false;
+    stabilizing = false;
     shiftCooldown = 0;
     particles = [];
     shake = 0;
@@ -367,10 +373,22 @@
     syncHud();
 
     startOverlay.classList.add("hidden");
+    levelSelectOverlay.classList.add("hidden");
     levelCompleteOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
     controlsBar.classList.remove("hidden");
     playTone(220, 0.18, "triangle", 0.08, 440);
+  }
+
+  function openLevelSelect() {
+    mode = "menu";
+    throttling = false;
+    stabilizing = false;
+    controlsBar.classList.add("hidden");
+    startOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+    levelSelectOverlay.classList.remove("hidden");
   }
 
   function endGame(reason = "OVER-REV") {
@@ -661,9 +679,23 @@
     muteBtn.textContent = muted ? "🔇" : "🔊";
   });
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => startGame(1));
   nextLevelBtn.addEventListener("click", continueToNextLevel);
-  retryBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", () => startGame(level));
+  openLevelSelectBtn.addEventListener("click", openLevelSelect);
+  closeLevelSelectBtn.addEventListener("click", () => {
+    levelSelectOverlay.classList.add("hidden");
+    startOverlay.classList.remove("hidden");
+  });
+  lcLevelSelectBtn.addEventListener("click", openLevelSelect);
+  goLevelSelectBtn.addEventListener("click", openLevelSelect);
+
+  document.querySelectorAll(".level-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      const selected = Number(card.getAttribute("data-level") || 1);
+      startGame(selected);
+    });
+  });
 
   // Update loop
   let lastTime = performance.now();

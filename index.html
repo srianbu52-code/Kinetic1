@@ -55,11 +55,38 @@
         <span class="play-btn-glow"></span>
         <span class="play-btn-text">PLAY</span>
       </button>
+      <button class="secondary-btn" id="openLevelSelectBtn">LEVEL SELECT</button>
       <div class="key-hints">
         <div><kbd>SPACE</kbd> / <kbd>LMB</kbd> Accelerate</div>
         <div><kbd>S</kbd> / <kbd>RMB</kbd> Stabilize</div>
         <div><kbd>SHIFT</kbd> / <kbd>ENTER</kbd> Shift Gear</div>
       </div>
+    </div>
+  </div>
+
+  <!-- Level Select overlay -->
+  <div class="overlay hidden" id="levelSelectOverlay">
+    <div class="panel panel-wide">
+      <div class="badge">SELECT STAGE</div>
+      <h2>LEVEL SELECT</h2>
+      <div class="level-grid">
+        <button class="level-card" data-level="1">
+          <span class="level-num">01</span>
+          <strong>TUTORIAL</strong>
+          <small>7600 Redline · Guided</small>
+        </button>
+        <button class="level-card" data-level="2">
+          <span class="level-num">02</span>
+          <strong>HIGH PRESSURE</strong>
+          <small>7100 Redline · 1.25× Score</small>
+        </button>
+        <button class="level-card" data-level="3">
+          <span class="level-num">03</span>
+          <strong>OVERDRIVE</strong>
+          <small>Endless · 1.5× Heat</small>
+        </button>
+      </div>
+      <button class="secondary-btn" id="closeLevelSelectBtn">BACK TO MENU</button>
     </div>
   </div>
 
@@ -87,6 +114,7 @@
         </div>
       </div>
       <button class="primary-btn" id="nextLevelBtn">CONTINUE TO LEVEL 2</button>
+      <button class="secondary-btn" id="lcLevelSelectBtn">LEVEL SELECT</button>
     </div>
   </div>
 
@@ -113,7 +141,8 @@
           <span class="value" id="finalPerfects">0</span>
         </div>
       </div>
-      <button class="primary-btn" id="retryBtn">RE-IGNITE</button>
+      <button class="primary-btn" id="retryBtn">RETRY LEVEL</button>
+      <button class="secondary-btn" id="goLevelSelectBtn">LEVEL SELECT</button>
     </div>
   </div>
 
