@@ -59,6 +59,7 @@
   let feedbackLife = 0;
   let particles = [];
   let speedLines = [];
+  let gears = [];
   let shiftCooldown = 0;
 
   // Audio
@@ -94,6 +95,115 @@
     }
   }
   initSpeedLines();
+
+  function initGears() {
+    gears = [
+      // Normalized x, y (0..1), radius factor, teeth, speed, direction, alpha, spokes
+      { nx: 0.12, ny: 0.18, r: 0.17, teeth: 14, speed: 0.18, dir: 1, alpha: 0.24, spokes: 6, angle: 0.2 },
+      { nx: 0.26, ny: 0.31, r: 0.095, teeth: 10, speed: 0.32, dir: -1, alpha: 0.2, spokes: 5, angle: 0.8 },
+      { nx: 0.88, ny: 0.22, r: 0.19, teeth: 16, speed: 0.15, dir: -1, alpha: 0.22, spokes: 6, angle: 0.4 },
+      { nx: 0.77, ny: 0.41, r: 0.11, teeth: 11, speed: 0.28, dir: 1, alpha: 0.18, spokes: 4, angle: 1.1 },
+      { nx: 0.14, ny: 0.82, r: 0.21, teeth: 18, speed: 0.13, dir: -1, alpha: 0.25, spokes: 6, angle: 0.0 },
+      { nx: 0.31, ny: 0.74, r: 0.09, teeth: 9, speed: 0.36, dir: 1, alpha: 0.19, spokes: 5, angle: 0.5 },
+      { nx: 0.86, ny: 0.8, r: 0.18, teeth: 15, speed: 0.17, dir: 1, alpha: 0.24, spokes: 5, angle: 0.7 },
+      { nx: 0.7, ny: 0.84, r: 0.085, teeth: 10, speed: 0.31, dir: -1, alpha: 0.17, spokes: 4, angle: 0.3 },
+    ];
+  }
+  initGears();
+
+  function drawGear(g, baseDim) {
+    const x = g.nx * width;
+    const y = g.ny * height;
+    const outerR = g.r * baseDim;
+    const innerR = outerR * 0.84;
+    const holeR = outerR * 0.26;
+    const step = (Math.PI * 2) / g.teeth;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(g.angle);
+    ctx.globalAlpha = g.alpha;
+
+    // Metallic brass/gold gradient
+    const grad = ctx.createRadialGradient(
+      -outerR * 0.25, -outerR * 0.25, outerR * 0.08,
+      0, 0, outerR
+    );
+    grad.addColorStop(0, "#ffe484");
+    grad.addColorStop(0.45, "#c9962f");
+    grad.addColorStop(0.8, "#7d5414");
+    grad.addColorStop(1, "#3d2608");
+
+    // Gear teeth silhouette
+    ctx.beginPath();
+    for (let i = 0; i < g.teeth; i++) {
+      const a0 = i * step;
+      const a1 = a0 + step * 0.18;
+      const a2 = a0 + step * 0.34;
+      const a3 = a0 + step * 0.66;
+      const a4 = a0 + step * 0.82;
+      if (i === 0) {
+        ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      } else {
+        ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      }
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+    }
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 224, 130, 0.55)";
+    ctx.stroke();
+
+    // Inner recessed ring
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR * 0.78, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8, 10, 18, 0.82)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(218, 170, 62, 0.6)";
+    ctx.stroke();
+
+    // Spokes
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = Math.max(4, outerR * 0.11);
+    for (let s = 0; s < g.spokes; s++) {
+      const sa = (s / g.spokes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(sa) * holeR * 0.9, Math.sin(sa) * holeR * 0.9);
+      ctx.lineTo(Math.cos(sa) * innerR * 0.8, Math.sin(sa) * innerR * 0.8);
+      ctx.stroke();
+    }
+
+    // Center hub + rivets
+    ctx.beginPath();
+    ctx.arc(0, 0, holeR, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 228, 132, 0.7)";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, holeR * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8, 10, 18, 0.9)";
+    ctx.fill();
+
+    // Rim rivets
+    ctx.fillStyle = "#ffe484";
+    for (let r = 0; r < g.spokes; r++) {
+      const ra = (r / g.spokes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ra) * innerR * 0.89, Math.sin(ra) * innerR * 0.89, Math.max(1.5, outerR * 0.025), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
 
   // Web Audio setup
   function ensureAudio() {
@@ -378,6 +488,12 @@
     if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
     if (feedbackLife > 0) feedbackLife = Math.max(0, feedbackLife - dt);
 
+    // Rotate steampunk gears (faster with RPM)
+    const gearBoost = mode === "playing" ? 1 + (rpm / MAX_RPM) * 1.9 : 0.7;
+    for (const g of gears) {
+      g.angle += g.speed * g.dir * gearBoost * dt;
+    }
+
     if (mode === "menu") {
       // Idle rev animation on menu
       const t = performance.now() * 0.0012;
@@ -469,13 +585,44 @@
       );
     }
 
-    // Background gradient
-    const bgGrad = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, Math.max(width, height) * 0.72);
-    bgGrad.addColorStop(0, "#101a28");
-    bgGrad.addColorStop(0.55, "#080c13");
-    bgGrad.addColorStop(1, "#04060a");
+    // Dark steampunk background gradient with blue-purple neon lighting
+    const bgGrad = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, Math.max(width, height) * 0.78);
+    bgGrad.addColorStop(0, "#121024");
+    bgGrad.addColorStop(0.5, "#090814");
+    bgGrad.addColorStop(1, "#04040a");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(-30, -30, width + 60, height + 60);
+
+    // Blue-purple neon ambient pools
+    const blueGlow = ctx.createRadialGradient(width * 0.18, height * 0.25, 10, width * 0.18, height * 0.25, Math.max(width, height) * 0.55);
+    blueGlow.addColorStop(0, "rgba(0, 140, 255, 0.24)");
+    blueGlow.addColorStop(0.5, "rgba(37, 99, 235, 0.08)");
+    blueGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = blueGlow;
+    ctx.fillRect(-30, -30, width + 60, height + 60);
+
+    const purpleGlow = ctx.createRadialGradient(width * 0.84, height * 0.72, 10, width * 0.84, height * 0.72, Math.max(width, height) * 0.58);
+    purpleGlow.addColorStop(0, "rgba(168, 85, 247, 0.26)");
+    purpleGlow.addColorStop(0.5, "rgba(109, 40, 217, 0.1)");
+    purpleGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = purpleGlow;
+    ctx.fillRect(-30, -30, width + 60, height + 60);
+
+    // Rotating golden steampunk gears behind the dial
+    const baseDim = Math.min(width, height);
+    for (const g of gears) {
+      drawGear(g, baseDim);
+    }
+
+    // Center neon halo behind the tachometer
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.65, cx, cy, radius * 1.45);
+    halo.addColorStop(0, "rgba(0, 212, 255, 0.16)");
+    halo.addColorStop(0.55, "rgba(147, 51, 234, 0.1)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
+    ctx.fill();
 
     // Kinetic speed lines radiating from center
     const maxR = Math.hypot(width, height) * 0.55;
