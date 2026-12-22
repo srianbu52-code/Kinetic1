@@ -961,6 +961,112 @@
     drawFlywheel(lx, fy, rLeft, angleLeft, "rgba(0, 212, 255, 0.7)");
     drawFlywheel(rx, fy, rRight, angleRight, "rgba(168, 85, 247, 0.72)");
 
+    // Separate animated RPM gauges for both flywheels
+    const ratio = rLeft / rRight;
+    const fwLeftRpm = Math.min(MAX_RPM, rpm * 0.88);
+    const fwRightRpm = Math.min(MAX_RPM, fwLeftRpm * ratio);
+    const gaugeR = Math.max(32, radius * 0.25);
+
+    function drawMiniRpmGauge(gx, gy, gr, valueRpm, label, accentColor) {
+      const startA = Math.PI * 0.8;
+      const endA = Math.PI * 2.2;
+      const span = endA - startA;
+      const redStartRpm = 7200;
+      const valToA = (v) => startA + Math.max(0, Math.min(1, v / MAX_RPM)) * span;
+      const inRed = valueRpm >= redStartRpm;
+      const jitter = inRed ? (Math.random() - 0.5) * 0.05 : 0;
+      const needleA = valToA(valueRpm) + jitter;
+
+      ctx.save();
+      ctx.translate(gx, gy);
+
+      // Dial housing
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 1.08, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(8, 10, 18, 0.88)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(218, 170, 62, 0.65)";
+      ctx.stroke();
+
+      // Base arc
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 0.86, startA, endA);
+      ctx.lineWidth = Math.max(4, gr * 0.12);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.stroke();
+
+      // Visible redline zone
+      ctx.save();
+      ctx.shadowBlur = inRed ? 12 : 6;
+      ctx.shadowColor = "#ff385c";
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 0.86, valToA(redStartRpm), endA);
+      ctx.lineWidth = Math.max(5, gr * 0.14);
+      ctx.strokeStyle = inRed ? "#ff385c" : "rgba(255, 56, 92, 0.72)";
+      ctx.stroke();
+      ctx.restore();
+
+      // Active RPM fill arc
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 0.86, startA, Math.min(needleA, endA));
+      ctx.lineWidth = Math.max(3, gr * 0.085);
+      ctx.strokeStyle = inRed ? "#ff385c" : accentColor;
+      ctx.stroke();
+
+      // Tick marks
+      for (let i = 0; i <= 9; i++) {
+        const tv = (i / 9) * MAX_RPM;
+        const ta = valToA(tv);
+        const inner = gr * 0.67;
+        const outer = gr * 0.79;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ta) * inner, Math.sin(ta) * inner);
+        ctx.lineTo(Math.cos(ta) * outer, Math.sin(ta) * outer);
+        ctx.lineWidth = i % 3 === 0 ? 2 : 1;
+        ctx.strokeStyle = tv >= redStartRpm ? "#ff5c7a" : "rgba(238, 244, 255, 0.7)";
+        ctx.stroke();
+      }
+
+      // Label & numeric RPM
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${Math.max(8, Math.round(gr * 0.22))}px system-ui, sans-serif`;
+      ctx.fillStyle = accentColor;
+      ctx.fillText(label, 0, -gr * 0.28);
+
+      ctx.font = `800 ${Math.max(9, Math.round(gr * 0.25))}px system-ui, sans-serif`;
+      ctx.fillStyle = inRed ? "#ff5c7a" : "#eef4ff";
+      ctx.fillText(String(Math.round(valueRpm)), 0, gr * 0.42);
+
+      // Sweeping needle
+      ctx.save();
+      ctx.shadowBlur = 8;
+      ctx.shadowColor = inRed ? "#ff385c" : accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-Math.cos(needleA) * gr * 0.16, -Math.sin(needleA) * gr * 0.16);
+      ctx.lineTo(Math.cos(needleA) * gr * 0.78, Math.sin(needleA) * gr * 0.78);
+      ctx.lineWidth = Math.max(2, gr * 0.055);
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.restore();
+
+      // Center pin
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(3, gr * 0.09), 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0f1a";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = inRed ? "#ff385c" : accentColor;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    drawMiniRpmGauge(lx, Math.max(gaugeR + 74, fy - rLeft - gaugeR * 1.18), gaugeR, fwLeftRpm, "FW-L", "#00e5ff");
+    drawMiniRpmGauge(rx, Math.max(gaugeR + 74, fy - rRight - gaugeR * 1.18), gaugeR, fwRightRpm, "FW-R", "#a855f7");
+
     ctx.restore();
   }
 
