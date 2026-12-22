@@ -299,11 +299,12 @@
   }
 
   function randomizeZone() {
-    // Zone narrows slightly as gear rises
-    const widthRpm = Math.max(580, 1250 - (gear - 1) * 65);
+    // Zone narrows slightly as gear & level rise
+    const levelTighten = level >= 2 ? 120 : 0;
+    const widthRpm = Math.max(540, 1250 - (gear - 1) * 65 - levelTighten);
     const minStart = 5000;
-    const maxStart = REDLINE_RPM - widthRpm - 180;
-    zoneStart = minStart + Math.random() * (maxStart - minStart);
+    const maxStart = (level >= 2 ? 7100 : REDLINE_RPM) - widthRpm - 180;
+    zoneStart = minStart + Math.random() * Math.max(200, maxStart - minStart);
     zoneEnd = zoneStart + widthRpm;
   }
 
@@ -484,6 +485,8 @@
     if (actionCount % ACTIONS_PER_ROTATION === 0) {
       gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
       const gDir = GRAVITY_DIRS[gravityIndex];
+      flashColor = "#ffb703";
+      flashAlpha = 0.16;
       showFeedback(`GRAVITY ↻ ${gDir.symbol} ${gDir.name}`, "#ffb703");
       playTone(300, 0.16, "sine", 0.06, 460);
       if (level === 2 && !level2Steps.gravityFlip) {
@@ -508,7 +511,8 @@
     const needleAngle = rpmToAngle(rpm);
 
     const inPerfect = rpm >= zoneStart && rpm <= zoneEnd;
-    const nearMargin = 420;
+    const nearMargin = level >= 2 ? 380 : 420;
+    const scoreMult = level >= 2 ? 1.25 : 1;
     const inGood =
       (rpm >= zoneStart - nearMargin && rpm < zoneStart) ||
       (rpm > zoneEnd && rpm <= zoneEnd + nearMargin);
@@ -516,7 +520,7 @@
     if (inPerfect) {
       perfects++;
       combo = Math.min(12, combo + 1);
-      const pts = Math.round(150 * combo + gear * 40);
+      const pts = Math.round((150 * combo + gear * 40) * scoreMult);
       score += pts;
       heat = Math.max(0, heat - 22);
       gear++;
@@ -697,9 +701,9 @@
       if (windTimer <= 0) {
         const roll = Math.random();
         const isHard = level >= 2;
-        const baseDur = isHard ? 1.8 : 3.2;
-        const randDur = isHard ? 1.4 : 2.6;
-        const gustMult = isHard ? 1.35 : 1.0;
+        const baseDur = isHard ? 2.1 : 3.2;
+        const randDur = isHard ? 1.5 : 2.6;
+        const gustMult = isHard ? 1.22 : 1.0;
 
         if (roll < 0.28) {
           windTarget = 0;
