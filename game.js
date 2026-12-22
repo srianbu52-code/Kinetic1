@@ -85,6 +85,9 @@
   const ACTIONS_PER_ROTATION = 5;
   let level = 1;
   let tutorialSteps = { accel: false, shift: false, stabilize: false };
+  let level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
+  let level2PerfectStart = 0;
+  let level2GravityFlipped = false;
   let stabilizeHoldTime = 0;
   let crankAngle = 0;
   let shiftCooldown = 0;
@@ -349,6 +352,9 @@
     gravityIndex = 0;
     level = 1;
     tutorialSteps = { accel: false, shift: false, stabilize: false };
+    level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
+    level2PerfectStart = 0;
+    level2GravityFlipped = false;
     stabilizeHoldTime = 0;
     throttling = false;
     shiftCooldown = 0;
@@ -426,8 +432,47 @@
     controlsBar.classList.remove("hidden");
     mode = "playing";
     heat = Math.max(0, heat * 0.4);
-    showFeedback("LEVEL 2 STARTED!", "#00e5ff");
+    if (level === 2) {
+      level2PerfectStart = perfects;
+      level2GravityFlipped = false;
+      level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
+      showFeedback("LEVEL 2 · HIGH PRESSURE", "#ffb703");
+    } else {
+      showFeedback(`LEVEL ${level} · OVERDRIVE`, "#a855f7");
+    }
     playTone(440, 0.16, "triangle", 0.09, 660);
+  }
+
+  function checkLevel2Complete() {
+    if (level !== 2) return;
+    if (level2Steps.perfects5 && level2Steps.gravityFlip && level2Steps.speed220) {
+      level = 3;
+      score += 1200;
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+      }
+      mode = "levelcomplete";
+      throttling = false;
+      stabilizing = false;
+      throttleBtn.classList.remove("active");
+      stabilizeBtn.classList.remove("active");
+      controlsBar.classList.add("hidden");
+
+      flashColor = "#ffb703";
+      flashAlpha = 0.3;
+      showFeedback("LEVEL 2 COMPLETE! +1200", "#ffb703");
+      playTone(659.25, 0.24, "triangle", 0.12, 987.77);
+      syncHud();
+
+      levelCompleteOverlay.querySelector(".badge").textContent = "STAGE CLEARED";
+      levelCompleteOverlay.querySelector("h2").innerHTML = "LEVEL 2<br />COMPLETE";
+      nextLevelBtn.textContent = "ENTER ENDLESS OVERDRIVE";
+      lcScore.textContent = score.toLocaleString();
+      lcObjectives.textContent = "3 / 3";
+      lcPerfects.textContent = String(perfects);
+      levelCompleteOverlay.classList.remove("hidden");
+    }
   }
 
   function recordValidAction() {
@@ -441,6 +486,15 @@
       const gDir = GRAVITY_DIRS[gravityIndex];
       showFeedback(`GRAVITY ↻ ${gDir.symbol} ${gDir.name}`, "#ffb703");
       playTone(300, 0.16, "sine", 0.06, 460);
+      if (level === 2 && !level2Steps.gravityFlip) {
+        level2GravityFlipped = true;
+        level2Steps.gravityFlip = true;
+        checkLevel2Complete();
+      }
+    }
+    if (level === 2 && !level2Steps.perfects5 && (perfects - level2PerfectStart) >= 5) {
+      level2Steps.perfects5 = true;
+      checkLevel2Complete();
     }
   }
 
@@ -638,22 +692,27 @@
       const accel = 2400 + Math.min(1800, (gear - 1) * 210);
       const engineBrake = 1550;
 
-      // Update changing wind gusts & lull periods
+      // Update changing wind gusts & lull periods (faster & stronger in Level 2+)
       windTimer -= dt;
       if (windTimer <= 0) {
         const roll = Math.random();
-        if (roll < 0.34) {
+        const isHard = level >= 2;
+        const baseDur = isHard ? 1.8 : 3.2;
+        const randDur = isHard ? 1.4 : 2.6;
+        const gustMult = isHard ? 1.35 : 1.0;
+
+        if (roll < 0.28) {
           windTarget = 0;
           windLabel = "CALM LULL";
-          windTimer = 3.5 + Math.random() * 2.5;
-        } else if (roll < 0.67) {
-          windTarget = 380 + Math.random() * 520;
+          windTimer = baseDur + Math.random() * randDur;
+        } else if (roll < 0.64) {
+          windTarget = (380 + Math.random() * 520) * gustMult;
           windLabel = "TAILWIND GUST";
-          windTimer = 3.0 + Math.random() * 3.0;
+          windTimer = baseDur + Math.random() * randDur;
         } else {
-          windTarget = -(340 + Math.random() * 480);
+          windTarget = -(340 + Math.random() * 480) * gustMult;
           windLabel = "HEADWIND GUST";
-          windTimer = 3.0 + Math.random() * 3.0;
+          windTimer = baseDur + Math.random() * randDur;
         }
       }
       windForce += (windTarget - windForce) * Math.min(1, dt * 1.4);
@@ -739,11 +798,12 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline (gentler in Level 1 tutorial)
-      const isOverSpeed = rpm >= REDLINE_RPM;
-      const heatScale = level === 1 ? 0.55 : 1;
+      // Heat buildup above redline (gentler in Level 1, harder in Level 2+)
+      const activeRedline = level >= 2 ? 7100 : REDLINE_RPM;
+      const isOverSpeed = rpm >= activeRedline;
+      const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : 1.5;
       if (isOverSpeed) {
-        const overRatio = (rpm - REDLINE_RPM) / (MAX_RPM - REDLINE_RPM);
+        const overRatio = (rpm - activeRedline) / (MAX_RPM - activeRedline);
         heat += (26 + overRatio * 54) * heatScale * dt;
         shake = Math.max(shake, 2.2 + overRatio * 4.5);
         if (Math.random() < dt * 9) {
@@ -751,6 +811,11 @@
         }
       } else {
         heat = Math.max(0, heat - 14 * dt);
+      }
+
+      if (level === 2 && !level2Steps.speed220 && speedKmh >= 220) {
+        level2Steps.speed220 = true;
+        checkLevel2Complete();
       }
 
       if (heat >= 100) {
@@ -1256,6 +1321,68 @@
       // Progress bar fill
       if (progressFrac > 0) {
         ctx.fillStyle = "#22f59b";
+        ctx.beginPath();
+        ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Level 2 High-Pressure Objectives Card
+    if (mode === "playing" && level === 2) {
+      const cardX = 20;
+      const cardY = 88;
+      const cardW = 302;
+      const cardH = 136;
+      const l2Perfects = Math.min(5, Math.max(0, perfects - level2PerfectStart));
+      const completedCount =
+        (level2Steps.perfects5 ? 1 : 0) +
+        (level2Steps.gravityFlip ? 1 : 0) +
+        (level2Steps.speed220 ? 1 : 0);
+      const progressFrac = completedCount / 3;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 10, 22, 0.84)";
+      ctx.strokeStyle = "rgba(255, 183, 3, 0.6)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "#ffb703";
+      ctx.fillText("LEVEL 2 · HIGH PRESSURE", cardX + 14, cardY + 20);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#22f59b";
+      ctx.fillText(`${completedCount}/3`, cardX + cardW - 14, cardY + 20);
+
+      const items = [
+        { done: level2Steps.perfects5, text: `Hit 5 Perfect Shifts (${l2Perfects}/5)` },
+        { done: level2Steps.gravityFlip, text: "Trigger Gravity Rotation (5 Actions)" },
+        { done: level2Steps.speed220, text: `Reach 220 KM/H (${Math.min(220, Math.round(speedKmh))}/220)` },
+      ];
+      ctx.textAlign = "left";
+      ctx.font = `700 12px system-ui, sans-serif`;
+      items.forEach((item, idx) => {
+        const iy = cardY + 48 + idx * 24;
+        ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
+        ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
+      });
+
+      const pbX = cardX + 14;
+      const pbY = cardY + cardH - 18;
+      const pbW = cardW - 28;
+      const pbH = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(pbX, pbY, pbW, pbH, 999);
+      ctx.fill();
+
+      if (progressFrac > 0) {
+        ctx.fillStyle = "#ffb703";
         ctx.beginPath();
         ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
         ctx.fill();
