@@ -69,6 +69,14 @@
   let windTarget = 0;      // target RPM/s
   let windTimer = 4.5;     // seconds until next gust/lull change
   let windLabel = "CALM LULL";
+  const GRAVITY_DIRS = [
+    { name: "DOWN", symbol: "↓", gx: 0, gy: 1, rpmBias: -140 },
+    { name: "RIGHT", symbol: "→", gx: 1, gy: 0, rpmBias: 160 },
+    { name: "UP", symbol: "↑", gx: 0, gy: -1, rpmBias: 240 },
+    { name: "LEFT", symbol: "←", gx: -1, gy: 0, rpmBias: -180 },
+  ];
+  let gravityIndex = 0;
+  let gravityTimer = 8.0;
   let crankAngle = 0;
   let shiftCooldown = 0;
 
@@ -580,18 +588,29 @@
       }
       windForce += (windTarget - windForce) * Math.min(1, dt * 1.4);
 
+      // Update four gravity directions cycle
+      gravityTimer -= dt;
+      if (gravityTimer <= 0) {
+        gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
+        gravityTimer = 7.5 + Math.random() * 2.5;
+        const gDir = GRAVITY_DIRS[gravityIndex];
+        showFeedback(`GRAVITY ${gDir.symbol} ${gDir.name}`, "#ffb703");
+        playTone(300, 0.14, "sine", 0.05, 420);
+      }
+      const activeGravity = GRAVITY_DIRS[gravityIndex];
+
       if (throttling) {
-        rpm += (accel + windForce) * dt;
+        rpm += (accel + windForce + activeGravity.rpmBias * 0.5) * dt;
         speedKmh += (12 + (rpm / MAX_RPM) * 18) * dt;
       } else if (stabilizing) {
         // Active flywheel stabilizer smoothly damps RPM and cools heat
         rpm -= (engineBrake * 1.45) * dt;
-        rpm += windForce * 0.25 * dt;
+        rpm += (windForce * 0.25 + activeGravity.rpmBias * 0.2) * dt;
         heat = Math.max(0, heat - 26 * dt);
         shake = Math.max(0, shake - dt * 18);
         speedKmh = Math.max(0, speedKmh - 16 * dt);
       } else {
-        rpm += (-engineBrake + windForce * 0.75) * dt;
+        rpm += (-engineBrake + windForce * 0.75 + activeGravity.rpmBias * 0.4) * dt;
         speedKmh = Math.max(0, speedKmh - 10 * dt);
       }
 
@@ -676,9 +695,12 @@
     needleTrail.push(needleRpm);
     if (needleTrail.length > 8) needleTrail.shift();
 
-    // Update particles
+    // Update particles (pulled by active gravity direction)
+    const gPull = GRAVITY_DIRS[gravityIndex];
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
+      p.vx += gPull.gx * 240 * dt;
+      p.vy += gPull.gy * 240 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vx *= 0.94;
@@ -1025,7 +1047,51 @@
       ctx.stroke();
       ctx.fillStyle = wColor;
       ctx.fillText(wText, cx, 36);
+
+      // Gravity direction badge right below wind pill
+      const gDir = GRAVITY_DIRS[gravityIndex];
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(10, 14, 24, 0.72)";
+      ctx.strokeStyle = "#ffb703";
+      ctx.lineWidth = 1.1;
+      const gW = 148;
+      const gH = 22;
+      ctx.beginPath();
+      ctx.roundRect(cx - gW / 2, 56, gW, gH, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffb703";
+      ctx.fillText(`GRAVITY ${gDir.symbol} ${gDir.name}`, cx, 67);
       ctx.restore();
+
+      // Four directional gravity chevron indicators around the dial
+      const chevronDist = radius * 1.18;
+      const chevronPositions = [
+        { x: cx, y: cy + chevronDist, angle: Math.PI / 2, idx: 0 },      // DOWN
+        { x: cx + chevronDist, y: cy, angle: 0, idx: 1 },                // RIGHT
+        { x: cx, y: cy - chevronDist, angle: -Math.PI / 2, idx: 2 },     // UP
+        { x: cx - chevronDist, y: cy, angle: Math.PI, idx: 3 },          // LEFT
+      ];
+      for (const ch of chevronPositions) {
+        const isActive = ch.idx === gravityIndex;
+        ctx.save();
+        ctx.translate(ch.x, ch.y);
+        ctx.rotate(ch.angle);
+        if (isActive) {
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = "#ffb703";
+        }
+        ctx.beginPath();
+        ctx.moveTo(-8, -10);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(-8, 10);
+        ctx.lineWidth = isActive ? 3.5 : 2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = isActive ? "#ffb703" : "rgba(255, 255, 255, 0.16)";
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Pulsing redline danger vignette & warning banner
