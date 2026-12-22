@@ -1527,6 +1527,30 @@
     drawFlywheel(lx, fy, rLeft, angleLeft, "rgba(0, 212, 255, 0.7)");
     drawFlywheel(rx, fy, rRight, angleRight, "rgba(168, 85, 247, 0.72)");
 
+    // Animated wind gust vortex arcs swirling around both flywheels
+    if (Math.abs(windForce) > 35) {
+      const gustFrac = Math.min(1, Math.abs(windForce) / 700);
+      const gustColor = windForce > 0
+        ? `rgba(34, 245, 155, ${0.42 * gustFrac})`
+        : `rgba(168, 85, 247, ${0.46 * gustFrac})`;
+      const spinDir = windForce > 0 ? 1 : -1;
+      const t = performance.now() * 0.004 * spinDir;
+
+      for (const [fx, fyPos, fr] of [[lx, fy, rLeft], [rx, fy, rRight]]) {
+        ctx.save();
+        ctx.strokeStyle = gustColor;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        for (let i = 0; i < 3; i++) {
+          const a0 = t + (i * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(fx, fyPos, fr * (1.14 + i * 0.09), a0, a0 + 1.05);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
     // Separate animated RPM gauges for both flywheels
     const ratio = rLeft / rRight;
     const fwLeftRpm = Math.min(MAX_RPM, rpm * 0.88);
