@@ -71,12 +71,13 @@
   let windLabel = "CALM LULL";
   const GRAVITY_DIRS = [
     { name: "DOWN", symbol: "↓", gx: 0, gy: 1, rpmBias: -140 },
-    { name: "RIGHT", symbol: "→", gx: 1, gy: 0, rpmBias: 160 },
-    { name: "UP", symbol: "↑", gx: 0, gy: -1, rpmBias: 240 },
     { name: "LEFT", symbol: "←", gx: -1, gy: 0, rpmBias: -180 },
+    { name: "UP", symbol: "↑", gx: 0, gy: -1, rpmBias: 240 },
+    { name: "RIGHT", symbol: "→", gx: 1, gy: 0, rpmBias: 160 },
   ];
   let gravityIndex = 0;
-  let gravityTimer = 8.0;
+  let actionCount = 0;
+  const ACTIONS_PER_ROTATION = 5;
   let crankAngle = 0;
   let shiftCooldown = 0;
 
@@ -336,6 +337,8 @@
     score = 0;
     combo = 1;
     perfects = 0;
+    actionCount = 0;
+    gravityIndex = 0;
     throttling = false;
     shiftCooldown = 0;
     particles = [];
@@ -377,6 +380,16 @@
     gameOverOverlay.classList.remove("hidden");
   }
 
+  function recordValidAction() {
+    actionCount++;
+    if (actionCount % ACTIONS_PER_ROTATION === 0) {
+      gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
+      const gDir = GRAVITY_DIRS[gravityIndex];
+      showFeedback(`GRAVITY ↻ ${gDir.symbol} ${gDir.name}`, "#ffb703");
+      playTone(300, 0.16, "sine", 0.06, 460);
+    }
+  }
+
   function triggerShift() {
     if (mode !== "playing" || shiftCooldown > 0) return;
     shiftCooldown = 0.22;
@@ -408,6 +421,7 @@
       spawnBurst(cx, cy, radius * 0.88, needleAngle, "#22f59b", 26);
       playTone(523.25, 0.14, "triangle", 0.1, 880);
       randomizeZone();
+      recordValidAction();
     } else if (inGood) {
       const pts = Math.round(70 * combo);
       score += pts;
@@ -422,6 +436,7 @@
       spawnBurst(cx, cy, radius * 0.88, needleAngle, "#ffb703", 14);
       playTone(392, 0.12, "triangle", 0.08, 520);
       randomizeZone();
+      recordValidAction();
     } else {
       combo = 1;
       heat = Math.min(100, heat + 16);
@@ -588,15 +603,6 @@
       }
       windForce += (windTarget - windForce) * Math.min(1, dt * 1.4);
 
-      // Update four gravity directions cycle
-      gravityTimer -= dt;
-      if (gravityTimer <= 0) {
-        gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
-        gravityTimer = 7.5 + Math.random() * 2.5;
-        const gDir = GRAVITY_DIRS[gravityIndex];
-        showFeedback(`GRAVITY ${gDir.symbol} ${gDir.name}`, "#ffb703");
-        playTone(300, 0.14, "sine", 0.05, 420);
-      }
       const activeGravity = GRAVITY_DIRS[gravityIndex];
 
       if (throttling) {
@@ -1048,29 +1054,34 @@
       ctx.fillStyle = wColor;
       ctx.fillText(wText, cx, 36);
 
-      // Gravity direction badge right below wind pill
+      // Gravity direction + action counter badge right below wind pill
       const gDir = GRAVITY_DIRS[gravityIndex];
+      const modActions = actionCount % ACTIONS_PER_ROTATION;
       ctx.font = `800 11px system-ui, sans-serif`;
       ctx.fillStyle = "rgba(10, 14, 24, 0.72)";
       ctx.strokeStyle = "#ffb703";
       ctx.lineWidth = 1.1;
-      const gW = 148;
+      const gW = 248;
       const gH = 22;
       ctx.beginPath();
       ctx.roundRect(cx - gW / 2, 56, gW, gH, 999);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#ffb703";
-      ctx.fillText(`GRAVITY ${gDir.symbol} ${gDir.name}`, cx, 67);
+      ctx.fillText(
+        `GRAVITY ${gDir.symbol} ${gDir.name}  ·  ACTIONS ${modActions}/${ACTIONS_PER_ROTATION}`,
+        cx,
+        67
+      );
       ctx.restore();
 
-      // Four directional gravity chevron indicators around the dial
+      // Four directional gravity chevron indicators around the dial (clockwise order)
       const chevronDist = radius * 1.18;
       const chevronPositions = [
         { x: cx, y: cy + chevronDist, angle: Math.PI / 2, idx: 0 },      // DOWN
-        { x: cx + chevronDist, y: cy, angle: 0, idx: 1 },                // RIGHT
+        { x: cx - chevronDist, y: cy, angle: Math.PI, idx: 1 },          // LEFT
         { x: cx, y: cy - chevronDist, angle: -Math.PI / 2, idx: 2 },     // UP
-        { x: cx - chevronDist, y: cy, angle: Math.PI, idx: 3 },          // LEFT
+        { x: cx + chevronDist, y: cy, angle: 0, idx: 3 },                // RIGHT
       ];
       for (const ch of chevronPositions) {
         const isActive = ch.idx === gravityIndex;
