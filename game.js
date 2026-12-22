@@ -40,6 +40,8 @@
   const END_ANGLE = Math.PI * 2.22;
   const ANGLE_SPAN = END_ANGLE - START_ANGLE;
   const BEST_KEY = "kinetic_tach_best_v1";
+  const UNLOCK_KEY = "kinetic_tach_unlocked_v1";
+  let unlockedLevel = Math.max(1, Math.min(5, Number(localStorage.getItem(UNLOCK_KEY) || 1)));
 
   // State
   let width = 0;
@@ -417,6 +419,28 @@
     playTone(220, 0.18, "triangle", 0.08, 440);
   }
 
+  function refreshLevelCards() {
+    document.querySelectorAll(".level-card").forEach((card) => {
+      const lv = Number(card.getAttribute("data-level") || 1);
+      const isLocked = lv > unlockedLevel;
+      card.classList.toggle("locked", isLocked);
+      card.disabled = isLocked;
+      const statusEl = card.querySelector(".level-status");
+      if (statusEl) {
+        statusEl.textContent = isLocked ? "🔒 LOCKED" : lv < unlockedLevel ? "CLEARED" : "PLAY";
+      }
+    });
+  }
+
+  function unlockNextLevel(completedLevel) {
+    const next = Math.min(5, completedLevel + 1);
+    if (next > unlockedLevel) {
+      unlockedLevel = next;
+      localStorage.setItem(UNLOCK_KEY, String(unlockedLevel));
+    }
+    refreshLevelCards();
+  }
+
   function openLevelSelect() {
     mode = "menu";
     throttling = false;
@@ -425,6 +449,7 @@
     startOverlay.classList.add("hidden");
     levelCompleteOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
+    refreshLevelCards();
     levelSelectOverlay.classList.remove("hidden");
   }
 
@@ -457,6 +482,7 @@
   function checkTutorialComplete() {
     if (level !== 1) return;
     if (tutorialSteps.accel && tutorialSteps.shift && tutorialSteps.stabilize) {
+      unlockNextLevel(1);
       level = 2;
       score += 500;
       if (score > best) {
@@ -505,6 +531,7 @@
   function checkLevel2Complete() {
     if (level !== 2) return;
     if (level2Steps.perfects5 && level2Steps.gravityFlip && level2Steps.speed220) {
+      unlockNextLevel(2);
       level = 3;
       score += 1200;
       if (score > best) {
@@ -746,9 +773,11 @@
   document.querySelectorAll(".level-card").forEach((card) => {
     card.addEventListener("click", () => {
       const selected = Number(card.getAttribute("data-level") || 1);
+      if (selected > unlockedLevel) return;
       startGame(selected);
     });
   });
+  refreshLevelCards();
 
   // Update loop
   let lastTime = performance.now();

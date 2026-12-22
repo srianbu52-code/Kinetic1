@@ -103,24 +103,39 @@
 
   <!-- Level Select overlay -->
   <div class="overlay hidden" id="levelSelectOverlay">
-    <div class="panel panel-wide">
+    <div class="panel panel-levels">
       <div class="badge">SELECT STAGE</div>
       <h2>LEVEL SELECT</h2>
-      <div class="level-grid">
+      <div class="level-grid level-grid-5">
         <button class="level-card" data-level="1">
           <span class="level-num">01</span>
           <strong>TUTORIAL</strong>
           <small>7600 Redline · Guided</small>
+          <span class="level-status">READY</span>
         </button>
         <button class="level-card" data-level="2">
           <span class="level-num">02</span>
           <strong>HIGH PRESSURE</strong>
           <small>7100 Redline · 1.25× Score</small>
+          <span class="level-status">LOCKED</span>
         </button>
         <button class="level-card" data-level="3">
           <span class="level-num">03</span>
+          <strong>STORM FRONT</strong>
+          <small>Rapid Gusts · 1.4× Heat</small>
+          <span class="level-status">LOCKED</span>
+        </button>
+        <button class="level-card" data-level="4">
+          <span class="level-num">04</span>
+          <strong>GRAVITY WELL</strong>
+          <small>Strong Shifts · 1.5× Heat</small>
+          <span class="level-status">LOCKED</span>
+        </button>
+        <button class="level-card" data-level="5">
+          <span class="level-num">05</span>
           <strong>OVERDRIVE</strong>
-          <small>Endless · 1.5× Heat</small>
+          <small>Endless · Max Chaos</small>
+          <span class="level-status">LOCKED</span>
         </button>
       </div>
       <button class="secondary-btn" id="closeLevelSelectBtn">BACK TO MENU</button>
