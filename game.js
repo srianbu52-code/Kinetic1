@@ -78,6 +78,9 @@
   let gravityIndex = 0;
   let actionCount = 0;
   const ACTIONS_PER_ROTATION = 5;
+  let level = 1;
+  let tutorialSteps = { accel: false, shift: false, stabilize: false };
+  let stabilizeHoldTime = 0;
   let crankAngle = 0;
   let shiftCooldown = 0;
 
@@ -339,6 +342,9 @@
     perfects = 0;
     actionCount = 0;
     gravityIndex = 0;
+    level = 1;
+    tutorialSteps = { accel: false, shift: false, stabilize: false };
+    stabilizeHoldTime = 0;
     throttling = false;
     shiftCooldown = 0;
     particles = [];
@@ -380,7 +386,24 @@
     gameOverOverlay.classList.remove("hidden");
   }
 
+  function checkTutorialComplete() {
+    if (level !== 1) return;
+    if (tutorialSteps.accel && tutorialSteps.shift && tutorialSteps.stabilize) {
+      level = 2;
+      score += 500;
+      flashColor = "#22f59b";
+      flashAlpha = 0.28;
+      showFeedback("LEVEL 1 COMPLETE! +500", "#22f59b");
+      playTone(587.33, 0.22, "triangle", 0.12, 880);
+      syncHud();
+    }
+  }
+
   function recordValidAction() {
+    if (level === 1 && !tutorialSteps.shift) {
+      tutorialSteps.shift = true;
+      checkTutorialComplete();
+    }
     actionCount++;
     if (actionCount % ACTIONS_PER_ROTATION === 0) {
       gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
@@ -608,6 +631,10 @@
       if (throttling) {
         rpm += (accel + windForce + activeGravity.rpmBias * 0.5) * dt;
         speedKmh += (12 + (rpm / MAX_RPM) * 18) * dt;
+        if (level === 1 && !tutorialSteps.accel && rpm >= 2200) {
+          tutorialSteps.accel = true;
+          checkTutorialComplete();
+        }
       } else if (stabilizing) {
         // Active flywheel stabilizer smoothly damps RPM and cools heat
         rpm -= (engineBrake * 1.45) * dt;
@@ -615,6 +642,13 @@
         heat = Math.max(0, heat - 26 * dt);
         shake = Math.max(0, shake - dt * 18);
         speedKmh = Math.max(0, speedKmh - 16 * dt);
+        if (level === 1 && !tutorialSteps.stabilize) {
+          stabilizeHoldTime += dt;
+          if (stabilizeHoldTime >= 0.4) {
+            tutorialSteps.stabilize = true;
+            checkTutorialComplete();
+          }
+        }
       } else {
         rpm += (-engineBrake + windForce * 0.75 + activeGravity.rpmBias * 0.4) * dt;
         speedKmh = Math.max(0, speedKmh - 10 * dt);
@@ -673,11 +707,12 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline (over-speed detection)
+      // Heat buildup above redline (gentler in Level 1 tutorial)
       const isOverSpeed = rpm >= REDLINE_RPM;
+      const heatScale = level === 1 ? 0.55 : 1;
       if (isOverSpeed) {
         const overRatio = (rpm - REDLINE_RPM) / (MAX_RPM - REDLINE_RPM);
-        heat += (26 + overRatio * 54) * dt;
+        heat += (26 + overRatio * 54) * heatScale * dt;
         shake = Math.max(shake, 2.2 + overRatio * 4.5);
         if (Math.random() < dt * 9) {
           playTone(860 + overRatio * 220, 0.045, "square", 0.03);
@@ -1130,6 +1165,41 @@
         cx,
         Math.max(76, cy - radius * 1.18)
       );
+      ctx.restore();
+    }
+
+    // Level 1 Beginner Tutorial Card (guided objectives)
+    if (mode === "playing" && level === 1) {
+      const cardX = 20;
+      const cardY = 88;
+      const cardW = 290;
+      const cardH = 118;
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 12, 22, 0.82)";
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillText("LEVEL 1 · BEGINNER TUTORIAL", cardX + 14, cardY + 20);
+
+      const items = [
+        { done: tutorialSteps.accel, text: "Hold SPACE / LMB to Accelerate" },
+        { done: tutorialSteps.shift, text: "Press SHIFT inside GREEN zone" },
+        { done: tutorialSteps.stabilize, text: "Hold S / RMB to Stabilize" },
+      ];
+      ctx.font = `700 12px system-ui, sans-serif`;
+      items.forEach((item, idx) => {
+        const iy = cardY + 48 + idx * 24;
+        ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
+        ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
+      });
       ctx.restore();
     }
 
