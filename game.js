@@ -104,6 +104,9 @@
   let level4Steps = { perfects8: false, grav3: false, speed300: false };
   let level4PerfectStart = 0;
   let level4GravCount = 0;
+  let level5Steps = { perfects10: false, grav4: false, speed360: false };
+  let level5PerfectStart = 0;
+  let level5GravCount = 0;
   let stabilizeHoldTime = 0;
   let crankAngle = 0;
   let shiftCooldown = 0;
@@ -538,10 +541,46 @@
       level4GravCount = 0;
       level4Steps = { perfects8: false, grav3: false, speed300: false };
       showFeedback("LEVEL 4 · GRAVITY WELL", "#a855f7");
+    } else if (level === 5) {
+      level5PerfectStart = perfects;
+      level5GravCount = 0;
+      level5Steps = { perfects10: false, grav4: false, speed360: false };
+      showFeedback("LEVEL 5 · FINAL OVERDRIVE", "#ff385c");
     } else {
       showFeedback(`LEVEL ${level} · OVERDRIVE`, "#a855f7");
     }
     playTone(440, 0.16, "triangle", 0.09, 660);
+  }
+
+  function checkLevel5Complete() {
+    if (level !== 5) return;
+    if (level5Steps.perfects10 && level5Steps.grav4 && level5Steps.speed360) {
+      score += 5000;
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+      }
+      mode = "levelcomplete";
+      throttling = false;
+      stabilizing = false;
+      throttleBtn.classList.remove("active");
+      stabilizeBtn.classList.remove("active");
+      controlsBar.classList.add("hidden");
+
+      flashColor = "#22f59b";
+      flashAlpha = 0.38;
+      showFeedback("OVERDRIVE MASTERED! +5000", "#22f59b");
+      playTone(783.99, 0.3, "triangle", 0.14, 1318.5);
+      syncHud();
+
+      levelCompleteOverlay.querySelector(".badge").textContent = "GRAND VICTORY";
+      levelCompleteOverlay.querySelector("h2").innerHTML = "OVERDRIVE<br />MASTERED";
+      nextLevelBtn.textContent = "PLAY AGAIN (LEVEL 5)";
+      lcScore.textContent = score.toLocaleString();
+      lcObjectives.textContent = "3 / 3";
+      lcPerfects.textContent = String(perfects);
+      levelCompleteOverlay.classList.remove("hidden");
+    }
   }
 
   function checkLevel4Complete() {
@@ -649,7 +688,7 @@
       checkTutorialComplete();
     }
     actionCount++;
-    const reqActions = level >= 4 ? 3 : ACTIONS_PER_ROTATION;
+    const reqActions = level >= 5 ? 2 : level >= 4 ? 3 : ACTIONS_PER_ROTATION;
     if (actionCount % reqActions === 0) {
       gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
       const gDir = GRAVITY_DIRS[gravityIndex];
@@ -676,6 +715,13 @@
           checkLevel4Complete();
         }
       }
+      if (level === 5 && !level5Steps.grav4) {
+        level5GravCount++;
+        if (level5GravCount >= 4) {
+          level5Steps.grav4 = true;
+          checkLevel5Complete();
+        }
+      }
     }
     if (level === 2 && !level2Steps.perfects5 && (perfects - level2PerfectStart) >= 5) {
       level2Steps.perfects5 = true;
@@ -688,6 +734,10 @@
     if (level === 4 && !level4Steps.perfects8 && (perfects - level4PerfectStart) >= 8) {
       level4Steps.perfects8 = true;
       checkLevel4Complete();
+    }
+    if (level === 5 && !level5Steps.perfects10 && (perfects - level5PerfectStart) >= 10) {
+      level5Steps.perfects10 = true;
+      checkLevel5Complete();
     }
   }
 
@@ -1023,8 +1073,8 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline (tighter in Level 2/3/4+)
-      const activeRedline = level >= 4 ? 6800 : level >= 3 ? 6900 : level >= 2 ? 7100 : REDLINE_RPM;
+      // Heat buildup above redline (strictest in Level 5 Overdrive)
+      const activeRedline = level >= 5 ? 6650 : level >= 4 ? 6800 : level >= 3 ? 6900 : level >= 2 ? 7100 : REDLINE_RPM;
       const isOverSpeed = rpm >= activeRedline;
       const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : level === 3 ? 1.4 : level === 4 ? 1.5 : 1.65;
       if (isOverSpeed) {
@@ -1049,6 +1099,10 @@
       if (level === 4 && !level4Steps.speed300 && speedKmh >= 300) {
         level4Steps.speed300 = true;
         checkLevel4Complete();
+      }
+      if (level === 5 && !level5Steps.speed360 && speedKmh >= 360) {
+        level5Steps.speed360 = true;
+        checkLevel5Complete();
       }
 
       if (heat >= 100) {
@@ -1747,6 +1801,68 @@
       ctx.restore();
     }
 
+    // Level 5 Overdrive Objectives Card
+    if (mode === "playing" && level === 5) {
+      const cardX = 20;
+      const cardY = 88;
+      const cardW = 310;
+      const cardH = 136;
+      const l5Perfects = Math.min(10, Math.max(0, perfects - level5PerfectStart));
+      const completedCount =
+        (level5Steps.perfects10 ? 1 : 0) +
+        (level5Steps.grav4 ? 1 : 0) +
+        (level5Steps.speed360 ? 1 : 0);
+      const progressFrac = completedCount / 3;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 6, 12, 0.86)";
+      ctx.strokeStyle = "rgba(255, 56, 92, 0.78)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "#ff5c7a";
+      ctx.fillText("LEVEL 5 · FINAL OVERDRIVE", cardX + 14, cardY + 20);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#22f59b";
+      ctx.fillText(`${completedCount}/3`, cardX + cardW - 14, cardY + 20);
+
+      const items = [
+        { done: level5Steps.perfects10, text: `Hit 10 Perfect Shifts (${l5Perfects}/10)` },
+        { done: level5Steps.grav4, text: `4 Gravity Rotations (${Math.min(4, level5GravCount)}/4)` },
+        { done: level5Steps.speed360, text: `Reach 360 KM/H (${Math.min(360, Math.round(speedKmh))}/360)` },
+      ];
+      ctx.textAlign = "left";
+      ctx.font = `700 12px system-ui, sans-serif`;
+      items.forEach((item, idx) => {
+        const iy = cardY + 48 + idx * 24;
+        ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
+        ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
+      });
+
+      const pbX = cardX + 14;
+      const pbY = cardY + cardH - 18;
+      const pbW = cardW - 28;
+      const pbH = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(pbX, pbY, pbW, pbH, 999);
+      ctx.fill();
+
+      if (progressFrac > 0) {
+        ctx.fillStyle = "#ff385c";
+        ctx.beginPath();
+        ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Screen flash
     if (flashAlpha > 0) {
       ctx.fillStyle = flashColor;
@@ -1883,6 +1999,14 @@
 
     drawFlywheel(lx, fy, rLeft, angleLeft, "rgba(0, 212, 255, 0.7)");
     drawFlywheel(rx, fy, rRight, angleRight, "rgba(168, 85, 247, 0.72)");
+
+    // Third auxiliary flywheel (FW-C) exclusively in Level 5 Overdrive
+    if (level >= 5) {
+      const rCenter = Math.max(26, radius * 0.28);
+      const cyTop = Math.max(rCenter + 100, cy - radius * 1.12);
+      const angleCenter = -crankAngle * 1.18;
+      drawFlywheel(cx, cyTop, rCenter, angleCenter, "rgba(255, 56, 92, 0.85)");
+    }
 
     // Animated wind gust vortex arcs swirling around both flywheels
     if (Math.abs(windForce) > 35) {
