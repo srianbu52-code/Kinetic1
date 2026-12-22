@@ -291,6 +291,40 @@
     osc.stop(now + duration);
   }
 
+  function playMechanicalClank() {
+    if (muted || !audioCtx) return;
+    // Crisp metallic gear engagement thump + high latch click
+    playTone(135, 0.09, "square", 0.07, 58);
+    playTone(980, 0.045, "triangle", 0.045, 420);
+  }
+
+  function playSteamHiss() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.14);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1800;
+    filter.Q.value = 1.2;
+
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.04, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    noise.connect(filter);
+    filter.connect(g);
+    g.connect(audioCtx.destination);
+    noise.start(now);
+  }
+
   function updateEngineAudio(dt) {
     if (!audioCtx || !engineOsc || !engineGain) return;
     if (muted || mode !== "playing") {
@@ -550,6 +584,7 @@
       showFeedback(`PERFECT +${pts}`, "#22f59b");
       spawnBurst(cx, cy, radius * 0.88, needleAngle, "#22f59b", 26);
       playTone(523.25, 0.14, "triangle", 0.1, 880);
+      playMechanicalClank();
       randomizeZone();
       recordValidAction();
     } else if (inGood) {
@@ -565,6 +600,7 @@
       showFeedback(`GOOD +${pts}`, "#ffb703");
       spawnBurst(cx, cy, radius * 0.88, needleAngle, "#ffb703", 14);
       playTone(392, 0.12, "triangle", 0.08, 520);
+      playMechanicalClank();
       randomizeZone();
       recordValidAction();
     } else {
@@ -608,6 +644,9 @@
   }
 
   function setStabilize(active) {
+    if (active && !stabilizing && mode === "playing") {
+      playSteamHiss();
+    }
     stabilizing = active;
     stabilizeBtn.classList.toggle("active", active);
   }
