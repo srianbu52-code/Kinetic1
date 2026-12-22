@@ -98,6 +98,9 @@
   let level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
   let level2PerfectStart = 0;
   let level2GravityFlipped = false;
+  let level3Steps = { perfects6: false, grav2: false, speed260: false };
+  let level3PerfectStart = 0;
+  let level3GravCount = 0;
   let stabilizeHoldTime = 0;
   let crankAngle = 0;
   let shiftCooldown = 0;
@@ -522,10 +525,48 @@
       level2GravityFlipped = false;
       level2Steps = { perfects5: false, gravityFlip: false, speed220: false };
       showFeedback("LEVEL 2 · HIGH PRESSURE", "#ffb703");
+    } else if (level === 3) {
+      level3PerfectStart = perfects;
+      level3GravCount = 0;
+      level3Steps = { perfects6: false, grav2: false, speed260: false };
+      showFeedback("LEVEL 3 · STORM FRONT", "#00e5ff");
     } else {
       showFeedback(`LEVEL ${level} · OVERDRIVE`, "#a855f7");
     }
     playTone(440, 0.16, "triangle", 0.09, 660);
+  }
+
+  function checkLevel3Complete() {
+    if (level !== 3) return;
+    if (level3Steps.perfects6 && level3Steps.grav2 && level3Steps.speed260) {
+      unlockNextLevel(3);
+      level = 4;
+      score += 1800;
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+      }
+      mode = "levelcomplete";
+      throttling = false;
+      stabilizing = false;
+      throttleBtn.classList.remove("active");
+      stabilizeBtn.classList.remove("active");
+      controlsBar.classList.add("hidden");
+
+      flashColor = "#00e5ff";
+      flashAlpha = 0.3;
+      showFeedback("LEVEL 3 COMPLETE! +1800", "#00e5ff");
+      playTone(698.46, 0.24, "triangle", 0.12, 1046.5);
+      syncHud();
+
+      levelCompleteOverlay.querySelector(".badge").textContent = "STORM CLEARED";
+      levelCompleteOverlay.querySelector("h2").innerHTML = "LEVEL 3<br />COMPLETE";
+      nextLevelBtn.textContent = "CONTINUE TO LEVEL 4";
+      lcScore.textContent = score.toLocaleString();
+      lcObjectives.textContent = "3 / 3";
+      lcPerfects.textContent = String(perfects);
+      levelCompleteOverlay.classList.remove("hidden");
+    }
   }
 
   function checkLevel2Complete() {
@@ -579,10 +620,21 @@
         level2Steps.gravityFlip = true;
         checkLevel2Complete();
       }
+      if (level === 3 && !level3Steps.grav2) {
+        level3GravCount++;
+        if (level3GravCount >= 2) {
+          level3Steps.grav2 = true;
+          checkLevel3Complete();
+        }
+      }
     }
     if (level === 2 && !level2Steps.perfects5 && (perfects - level2PerfectStart) >= 5) {
       level2Steps.perfects5 = true;
       checkLevel2Complete();
+    }
+    if (level === 3 && !level3Steps.perfects6 && (perfects - level3PerfectStart) >= 6) {
+      level3Steps.perfects6 = true;
+      checkLevel3Complete();
     }
   }
 
@@ -806,18 +858,19 @@
     }
 
     if (mode === "playing") {
-      // Torque scales with gear challenge
-      const accel = 2400 + Math.min(1800, (gear - 1) * 210);
+      // Torque scales with gear & level challenge
+      const accel = 2400 + Math.min(1800, (gear - 1) * 210) + (level >= 3 ? 280 : 0);
       const engineBrake = 1550;
 
-      // Update changing wind gusts & lull periods (faster & stronger in Level 2+)
+      // Update changing wind gusts & lull periods (faster & stronger in Level 2/3+)
       windTimer -= dt;
       if (windTimer <= 0) {
         const roll = Math.random();
+        const isStorm = level >= 3;
         const isHard = level >= 2;
-        const baseDur = isHard ? 2.1 : 3.2;
-        const randDur = isHard ? 1.5 : 2.6;
-        const gustMult = isHard ? 1.22 : 1.0;
+        const baseDur = isStorm ? 1.7 : isHard ? 2.1 : 3.2;
+        const randDur = isStorm ? 1.3 : isHard ? 1.5 : 2.6;
+        const gustMult = isStorm ? 1.45 : isHard ? 1.22 : 1.0;
 
         if (roll < 0.28) {
           windTarget = 0;
@@ -916,10 +969,10 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline (gentler in Level 1, harder in Level 2+)
-      const activeRedline = level >= 2 ? 7100 : REDLINE_RPM;
+      // Heat buildup above redline (tighter in Level 2/3+)
+      const activeRedline = level >= 3 ? 6900 : level >= 2 ? 7100 : REDLINE_RPM;
       const isOverSpeed = rpm >= activeRedline;
-      const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : 1.5;
+      const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : level === 3 ? 1.4 : 1.55;
       if (isOverSpeed) {
         const overRatio = (rpm - activeRedline) / (MAX_RPM - activeRedline);
         heat += (26 + overRatio * 54) * heatScale * dt;
@@ -934,6 +987,10 @@
       if (level === 2 && !level2Steps.speed220 && speedKmh >= 220) {
         level2Steps.speed220 = true;
         checkLevel2Complete();
+      }
+      if (level === 3 && !level3Steps.speed260 && speedKmh >= 260) {
+        level3Steps.speed260 = true;
+        checkLevel3Complete();
       }
 
       if (heat >= 100) {
@@ -1501,6 +1558,68 @@
 
       if (progressFrac > 0) {
         ctx.fillStyle = "#ffb703";
+        ctx.beginPath();
+        ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Level 3 Storm Front Objectives Card
+    if (mode === "playing" && level === 3) {
+      const cardX = 20;
+      const cardY = 88;
+      const cardW = 302;
+      const cardH = 136;
+      const l3Perfects = Math.min(6, Math.max(0, perfects - level3PerfectStart));
+      const completedCount =
+        (level3Steps.perfects6 ? 1 : 0) +
+        (level3Steps.grav2 ? 1 : 0) +
+        (level3Steps.speed260 ? 1 : 0);
+      const progressFrac = completedCount / 3;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 12, 24, 0.84)";
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.65)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillText("LEVEL 3 · STORM FRONT", cardX + 14, cardY + 20);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#22f59b";
+      ctx.fillText(`${completedCount}/3`, cardX + cardW - 14, cardY + 20);
+
+      const items = [
+        { done: level3Steps.perfects6, text: `Hit 6 Perfect Shifts (${l3Perfects}/6)` },
+        { done: level3Steps.grav2, text: `2 Gravity Rotations (${Math.min(2, level3GravCount)}/2)` },
+        { done: level3Steps.speed260, text: `Reach 260 KM/H (${Math.min(260, Math.round(speedKmh))}/260)` },
+      ];
+      ctx.textAlign = "left";
+      ctx.font = `700 12px system-ui, sans-serif`;
+      items.forEach((item, idx) => {
+        const iy = cardY + 48 + idx * 24;
+        ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
+        ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
+      });
+
+      const pbX = cardX + 14;
+      const pbY = cardY + cardH - 18;
+      const pbW = cardW - 28;
+      const pbH = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(pbX, pbY, pbW, pbH, 999);
+      ctx.fill();
+
+      if (progressFrac > 0) {
+        ctx.fillStyle = "#00e5ff";
         ctx.beginPath();
         ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
         ctx.fill();
