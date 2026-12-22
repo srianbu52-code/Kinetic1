@@ -35,6 +35,8 @@
 
   let mode = "menu"; // menu | playing | gameover
   let rpm = 800;
+  let prevRpm = 800;
+  let rpmDelta = 0;
   let needleRpm = 800;
   let needleTrail = [];
   let gear = 1;
@@ -557,6 +559,44 @@
         speedKmh = Math.max(0, speedKmh - 10 * dt);
       }
 
+      // Compute smoothed live RPM rate of change (RPM/sec)
+      const instantDelta = dt > 0 ? (rpm - prevRpm) / dt : 0;
+      rpmDelta += (instantDelta - rpmDelta) * Math.min(1, dt * 10);
+      prevRpm = rpm;
+
+      // Ambient feedback sparks on acceleration / cooling wisps on stabilization
+      if (throttling && Math.random() < dt * 16) {
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const r = Math.min(width, height) * 0.34;
+        const a = Math.random() * Math.PI * 2;
+        particles.push({
+          x: cx - Math.min(width * 0.34, r * 1.62) + Math.cos(a) * r * 0.42,
+          y: cy - r * 0.04 + Math.sin(a) * r * 0.42,
+          vx: Math.cos(a + 1.2) * (60 + Math.random() * 90),
+          vy: Math.sin(a + 1.2) * (60 + Math.random() * 90),
+          life: 0.25 + Math.random() * 0.18,
+          maxLife: 0.43,
+          size: 1.8 + Math.random() * 2,
+          color: "#00e5ff",
+        });
+      } else if (stabilizing && Math.random() < dt * 14) {
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const r = Math.min(width, height) * 0.34;
+        const a = Math.random() * Math.PI * 2;
+        particles.push({
+          x: cx + Math.min(width * 0.34, r * 1.62) + Math.cos(a) * r * 0.38,
+          y: cy - r * 0.04 + Math.sin(a) * r * 0.38,
+          vx: -Math.cos(a) * (40 + Math.random() * 60),
+          vy: -Math.sin(a) * (40 + Math.random() * 60),
+          life: 0.3 + Math.random() * 0.2,
+          maxLife: 0.5,
+          size: 2 + Math.random() * 2.2,
+          color: "#a855f7",
+        });
+      }
+
       // Clamp floor & slight rev bounce at limiter
       if (rpm < 750) rpm = 750;
       if (rpm > MAX_RPM) {
@@ -858,6 +898,37 @@
       ctx.shadowBlur = 16;
       ctx.shadowColor = feedbackColor;
       ctx.fillText(feedbackText, cx, cy - radius * 0.72 - (1 - feedbackLife) * 26);
+      ctx.restore();
+    }
+
+    // Live Acceleration / Stabilization status & RPM delta readout
+    if (mode === "playing") {
+      const statusY = cy + radius * 0.64;
+      const roundedDelta = Math.round(rpmDelta);
+      let statusLabel = "COASTING";
+      let statusColor = "#8a9bb5";
+
+      if (rpm >= REDLINE_RPM) {
+        statusLabel = `REDLINE ${roundedDelta >= 0 ? "+" : ""}${roundedDelta} RPM/s`;
+        statusColor = "#ff385c";
+      } else if (throttling) {
+        statusLabel = `▲ ACCELERATING  +${Math.max(0, roundedDelta)} RPM/s`;
+        statusColor = "#00e5ff";
+      } else if (stabilizing) {
+        statusLabel = `▼ STABILIZING  ${roundedDelta} RPM/s`;
+        statusColor = "#a855f7";
+      } else if (Math.abs(roundedDelta) > 40) {
+        statusLabel = `${roundedDelta > 0 ? "+" : ""}${roundedDelta} RPM/s`;
+      }
+
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${Math.max(10, Math.round(radius * 0.06))}px system-ui, sans-serif`;
+      ctx.fillStyle = statusColor;
+      ctx.shadowBlur = throttling || stabilizing || rpm >= REDLINE_RPM ? 10 : 0;
+      ctx.shadowColor = statusColor;
+      ctx.fillText(statusLabel, cx, statusY);
       ctx.restore();
     }
 
