@@ -101,6 +101,9 @@
   let level3Steps = { perfects6: false, grav2: false, speed260: false };
   let level3PerfectStart = 0;
   let level3GravCount = 0;
+  let level4Steps = { perfects8: false, grav3: false, speed300: false };
+  let level4PerfectStart = 0;
+  let level4GravCount = 0;
   let stabilizeHoldTime = 0;
   let crankAngle = 0;
   let shiftCooldown = 0;
@@ -530,10 +533,48 @@
       level3GravCount = 0;
       level3Steps = { perfects6: false, grav2: false, speed260: false };
       showFeedback("LEVEL 3 · STORM FRONT", "#00e5ff");
+    } else if (level === 4) {
+      level4PerfectStart = perfects;
+      level4GravCount = 0;
+      level4Steps = { perfects8: false, grav3: false, speed300: false };
+      showFeedback("LEVEL 4 · GRAVITY WELL", "#a855f7");
     } else {
       showFeedback(`LEVEL ${level} · OVERDRIVE`, "#a855f7");
     }
     playTone(440, 0.16, "triangle", 0.09, 660);
+  }
+
+  function checkLevel4Complete() {
+    if (level !== 4) return;
+    if (level4Steps.perfects8 && level4Steps.grav3 && level4Steps.speed300) {
+      unlockNextLevel(4);
+      level = 5;
+      score += 2500;
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+      }
+      mode = "levelcomplete";
+      throttling = false;
+      stabilizing = false;
+      throttleBtn.classList.remove("active");
+      stabilizeBtn.classList.remove("active");
+      controlsBar.classList.add("hidden");
+
+      flashColor = "#a855f7";
+      flashAlpha = 0.32;
+      showFeedback("LEVEL 4 COMPLETE! +2500", "#a855f7");
+      playTone(739.99, 0.24, "triangle", 0.12, 1108.73);
+      syncHud();
+
+      levelCompleteOverlay.querySelector(".badge").textContent = "WELL CONQUERED";
+      levelCompleteOverlay.querySelector("h2").innerHTML = "LEVEL 4<br />COMPLETE";
+      nextLevelBtn.textContent = "ENTER LEVEL 5: OVERDRIVE";
+      lcScore.textContent = score.toLocaleString();
+      lcObjectives.textContent = "3 / 3";
+      lcPerfects.textContent = String(perfects);
+      levelCompleteOverlay.classList.remove("hidden");
+    }
   }
 
   function checkLevel3Complete() {
@@ -608,7 +649,8 @@
       checkTutorialComplete();
     }
     actionCount++;
-    if (actionCount % ACTIONS_PER_ROTATION === 0) {
+    const reqActions = level >= 4 ? 3 : ACTIONS_PER_ROTATION;
+    if (actionCount % reqActions === 0) {
       gravityIndex = (gravityIndex + 1) % GRAVITY_DIRS.length;
       const gDir = GRAVITY_DIRS[gravityIndex];
       flashColor = "#ffb703";
@@ -627,6 +669,13 @@
           checkLevel3Complete();
         }
       }
+      if (level === 4 && !level4Steps.grav3) {
+        level4GravCount++;
+        if (level4GravCount >= 3) {
+          level4Steps.grav3 = true;
+          checkLevel4Complete();
+        }
+      }
     }
     if (level === 2 && !level2Steps.perfects5 && (perfects - level2PerfectStart) >= 5) {
       level2Steps.perfects5 = true;
@@ -635,6 +684,10 @@
     if (level === 3 && !level3Steps.perfects6 && (perfects - level3PerfectStart) >= 6) {
       level3Steps.perfects6 = true;
       checkLevel3Complete();
+    }
+    if (level === 4 && !level4Steps.perfects8 && (perfects - level4PerfectStart) >= 8) {
+      level4Steps.perfects8 = true;
+      checkLevel4Complete();
     }
   }
 
@@ -859,18 +912,19 @@
 
     if (mode === "playing") {
       // Torque scales with gear & level challenge
-      const accel = 2400 + Math.min(1800, (gear - 1) * 210) + (level >= 3 ? 280 : 0);
+      const accel = 2400 + Math.min(1800, (gear - 1) * 210) + (level >= 4 ? 460 : level >= 3 ? 280 : 0);
       const engineBrake = 1550;
 
-      // Update changing wind gusts & lull periods (faster & stronger in Level 2/3+)
+      // Update changing wind gusts & lull periods (unpredictable in Level 4+)
       windTimer -= dt;
       if (windTimer <= 0) {
         const roll = Math.random();
+        const isGrav = level >= 4;
         const isStorm = level >= 3;
         const isHard = level >= 2;
-        const baseDur = isStorm ? 1.7 : isHard ? 2.1 : 3.2;
-        const randDur = isStorm ? 1.3 : isHard ? 1.5 : 2.6;
-        const gustMult = isStorm ? 1.45 : isHard ? 1.22 : 1.0;
+        const baseDur = isGrav ? 1.2 : isStorm ? 1.7 : isHard ? 2.1 : 3.2;
+        const randDur = isGrav ? 1.0 : isStorm ? 1.3 : isHard ? 1.5 : 2.6;
+        const gustMult = isGrav ? 1.55 : isStorm ? 1.45 : isHard ? 1.22 : 1.0;
 
         if (roll < 0.28) {
           windTarget = 0;
@@ -969,10 +1023,10 @@
         shake = Math.max(shake, 3.5);
       }
 
-      // Heat buildup above redline (tighter in Level 2/3+)
-      const activeRedline = level >= 3 ? 6900 : level >= 2 ? 7100 : REDLINE_RPM;
+      // Heat buildup above redline (tighter in Level 2/3/4+)
+      const activeRedline = level >= 4 ? 6800 : level >= 3 ? 6900 : level >= 2 ? 7100 : REDLINE_RPM;
       const isOverSpeed = rpm >= activeRedline;
-      const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : level === 3 ? 1.4 : 1.55;
+      const heatScale = level === 1 ? 0.55 : level === 2 ? 1.3 : level === 3 ? 1.4 : level === 4 ? 1.5 : 1.65;
       if (isOverSpeed) {
         const overRatio = (rpm - activeRedline) / (MAX_RPM - activeRedline);
         heat += (26 + overRatio * 54) * heatScale * dt;
@@ -991,6 +1045,10 @@
       if (level === 3 && !level3Steps.speed260 && speedKmh >= 260) {
         level3Steps.speed260 = true;
         checkLevel3Complete();
+      }
+      if (level === 4 && !level4Steps.speed300 && speedKmh >= 300) {
+        level4Steps.speed300 = true;
+        checkLevel4Complete();
       }
 
       if (heat >= 100) {
@@ -1620,6 +1678,68 @@
 
       if (progressFrac > 0) {
         ctx.fillStyle = "#00e5ff";
+        ctx.beginPath();
+        ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Level 4 Gravity Well Objectives Card
+    if (mode === "playing" && level === 4) {
+      const cardX = 20;
+      const cardY = 88;
+      const cardW = 306;
+      const cardH = 136;
+      const l4Perfects = Math.min(8, Math.max(0, perfects - level4PerfectStart));
+      const completedCount =
+        (level4Steps.perfects8 ? 1 : 0) +
+        (level4Steps.grav3 ? 1 : 0) +
+        (level4Steps.speed300 ? 1 : 0);
+      const progressFrac = completedCount / 3;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 8, 24, 0.86)";
+      ctx.strokeStyle = "rgba(168, 85, 247, 0.72)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 11px system-ui, sans-serif`;
+      ctx.fillStyle = "#a855f7";
+      ctx.fillText("LEVEL 4 · GRAVITY WELL", cardX + 14, cardY + 20);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#22f59b";
+      ctx.fillText(`${completedCount}/3`, cardX + cardW - 14, cardY + 20);
+
+      const items = [
+        { done: level4Steps.perfects8, text: `Hit 8 Perfect Shifts (${l4Perfects}/8)` },
+        { done: level4Steps.grav3, text: `3 Gravity Rotations (${Math.min(3, level4GravCount)}/3)` },
+        { done: level4Steps.speed300, text: `Reach 300 KM/H (${Math.min(300, Math.round(speedKmh))}/300)` },
+      ];
+      ctx.textAlign = "left";
+      ctx.font = `700 12px system-ui, sans-serif`;
+      items.forEach((item, idx) => {
+        const iy = cardY + 48 + idx * 24;
+        ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
+        ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
+      });
+
+      const pbX = cardX + 14;
+      const pbY = cardY + cardH - 18;
+      const pbW = cardW - 28;
+      const pbH = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(pbX, pbY, pbW, pbH, 999);
+      ctx.fill();
+
+      if (progressFrac > 0) {
+        ctx.fillStyle = "#a855f7";
         ctx.beginPath();
         ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
         ctx.fill();
