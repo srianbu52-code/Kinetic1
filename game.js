@@ -1,0 +1,688 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI elements
+  const scoreVal = document.getElementById("scoreVal");
+  const bestVal = document.getElementById("bestVal");
+  const comboVal = document.getElementById("comboVal");
+  const muteBtn = document.getElementById("muteBtn");
+  const controlsBar = document.getElementById("controlsBar");
+  const throttleBtn = document.getElementById("throttleBtn");
+  const shiftBtn = document.getElementById("shiftBtn");
+  const startOverlay = document.getElementById("startOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
+  const finalScore = document.getElementById("finalScore");
+  const finalBest = document.getElementById("finalBest");
+  const finalSpeed = document.getElementById("finalSpeed");
+  const finalPerfects = document.getElementById("finalPerfects");
+
+  // Constants
+  const MAX_RPM = 9000;
+  const REDLINE_RPM = 7600;
+  const START_ANGLE = Math.PI * 0.78;
+  const END_ANGLE = Math.PI * 2.22;
+  const ANGLE_SPAN = END_ANGLE - START_ANGLE;
+  const BEST_KEY = "kinetic_tach_best_v1";
+
+  // State
+  let width = 0;
+  let height = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  let mode = "menu"; // menu | playing | gameover
+  let rpm = 800;
+  let needleRpm = 800;
+  let needleTrail = [];
+  let gear = 1;
+  let speedKmh = 0;
+  let topSpeed = 0;
+  let heat = 0; // 0..100
+  let score = 0;
+  let best = Number(localStorage.getItem(BEST_KEY) || 0);
+  let combo = 1;
+  let perfects = 0;
+  let throttling = false;
+
+  // Target shift zone (in RPM)
+  let zoneStart = 5800;
+  let zoneEnd = 7000;
+
+  // Effects
+  let shake = 0;
+  let flashAlpha = 0;
+  let flashColor = "#22f59b";
+  let feedbackText = "";
+  let feedbackColor = "#22f59b";
+  let feedbackLife = 0;
+  let particles = [];
+  let speedLines = [];
+  let shiftCooldown = 0;
+
+  // Audio
+  let audioCtx = null;
+  let engineOsc = null;
+  let engineGain = null;
+  let muted = false;
+
+  bestVal.textContent = best.toLocaleString();
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function initSpeedLines() {
+    speedLines = [];
+    for (let i = 0; i < 42; i++) {
+      speedLines.push({
+        angle: Math.random() * Math.PI * 2,
+        dist: 0.35 + Math.random() * 0.9,
+        len: 0.08 + Math.random() * 0.16,
+        alpha: 0.12 + Math.random() * 0.35,
+      });
+    }
+  }
+  initSpeedLines();
+
+  // Web Audio setup
+  function ensureAudio() {
+    if (audioCtx) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioCtx = new AudioContextClass();
+
+    engineOsc = audioCtx.createOscillator();
+    engineGain = audioCtx.createGain();
+    engineOsc.type = "sawtooth";
+    engineOsc.frequency.value = 55;
+    engineGain.gain.value = 0;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 420;
+
+    engineOsc.connect(filter);
+    filter.connect(engineGain);
+    engineGain.connect(audioCtx.destination);
+    engineOsc.start();
+  }
+
+  function playTone(freq, duration, type = "sine", vol = 0.08, slideTo = null) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function updateEngineAudio(dt) {
+    if (!audioCtx || !engineOsc || !engineGain) return;
+    if (muted || mode !== "playing") {
+      engineGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.06);
+      return;
+    }
+    const targetFreq = 48 + (rpm / MAX_RPM) * 190 + (gear - 1) * 10;
+    const targetGain = throttling ? 0.045 : 0.018;
+    engineOsc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.04);
+    engineGain.gain.setTargetAtTime(targetGain, audioCtx.currentTime, dt > 0 ? 0.05 : 0.05);
+  }
+
+  function randomizeZone() {
+    // Zone narrows slightly as gear rises
+    const widthRpm = Math.max(580, 1250 - (gear - 1) * 65);
+    const minStart = 5000;
+    const maxStart = REDLINE_RPM - widthRpm - 180;
+    zoneStart = minStart + Math.random() * (maxStart - minStart);
+    zoneEnd = zoneStart + widthRpm;
+  }
+
+  function spawnBurst(cx, cy, radius, angle, color, count = 18) {
+    const px = cx + Math.cos(angle) * radius;
+    const py = cy + Math.sin(angle) * radius;
+    for (let i = 0; i < count; i++) {
+      const a = angle + (Math.random() - 0.5) * 1.6;
+      const spd = 120 + Math.random() * 280;
+      particles.push({
+        x: px,
+        y: py,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        size: 2 + Math.random() * 3.5,
+        color,
+      });
+    }
+  }
+
+  function showFeedback(text, color) {
+    feedbackText = text;
+    feedbackColor = color;
+    feedbackLife = 0.85;
+  }
+
+  function startGame() {
+    ensureAudio();
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    mode = "playing";
+    rpm = 950;
+    needleRpm = 950;
+    needleTrail = [];
+    gear = 1;
+    speedKmh = 18;
+    topSpeed = 18;
+    heat = 0;
+    score = 0;
+    combo = 1;
+    perfects = 0;
+    throttling = false;
+    shiftCooldown = 0;
+    particles = [];
+    shake = 0;
+    flashAlpha = 0;
+    feedbackLife = 0;
+    randomizeZone();
+    syncHud();
+
+    startOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+    controlsBar.classList.remove("hidden");
+    playTone(220, 0.18, "triangle", 0.08, 440);
+  }
+
+  function endGame(reason = "OVER-REV") {
+    mode = "gameover";
+    throttling = false;
+    throttleBtn.classList.remove("active");
+    controlsBar.classList.add("hidden");
+
+    if (score > best) {
+      best = score;
+      localStorage.setItem(BEST_KEY, String(best));
+    }
+
+    document.getElementById("endTitle").textContent = reason;
+    finalScore.textContent = score.toLocaleString();
+    finalBest.textContent = best.toLocaleString();
+    finalSpeed.textContent = `${Math.round(topSpeed)} KM/H`;
+    finalPerfects.textContent = String(perfects);
+    syncHud();
+
+    shake = 18;
+    flashColor = "#ff385c";
+    flashAlpha = 0.45;
+    playTone(160, 0.45, "sawtooth", 0.12, 42);
+
+    gameOverOverlay.classList.remove("hidden");
+  }
+
+  function triggerShift() {
+    if (mode !== "playing" || shiftCooldown > 0) return;
+    shiftCooldown = 0.22;
+
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const radius = Math.min(width, height) * 0.34;
+    const needleAngle = rpmToAngle(rpm);
+
+    const inPerfect = rpm >= zoneStart && rpm <= zoneEnd;
+    const nearMargin = 420;
+    const inGood =
+      (rpm >= zoneStart - nearMargin && rpm < zoneStart) ||
+      (rpm > zoneEnd && rpm <= zoneEnd + nearMargin);
+
+    if (inPerfect) {
+      perfects++;
+      combo = Math.min(12, combo + 1);
+      const pts = Math.round(150 * combo + gear * 40);
+      score += pts;
+      heat = Math.max(0, heat - 22);
+      gear++;
+      speedKmh += 32 + combo * 2.5;
+      rpm = Math.max(1400, rpm * 0.44);
+      shake = 7;
+      flashColor = "#22f59b";
+      flashAlpha = 0.22;
+      showFeedback(`PERFECT +${pts}`, "#22f59b");
+      spawnBurst(cx, cy, radius * 0.88, needleAngle, "#22f59b", 26);
+      playTone(523.25, 0.14, "triangle", 0.1, 880);
+      randomizeZone();
+    } else if (inGood) {
+      const pts = Math.round(70 * combo);
+      score += pts;
+      heat = Math.max(0, heat - 8);
+      gear++;
+      speedKmh += 20;
+      rpm = Math.max(1200, rpm * 0.48);
+      shake = 4;
+      flashColor = "#ffb703";
+      flashAlpha = 0.14;
+      showFeedback(`GOOD +${pts}`, "#ffb703");
+      spawnBurst(cx, cy, radius * 0.88, needleAngle, "#ffb703", 14);
+      playTone(392, 0.12, "triangle", 0.08, 520);
+      randomizeZone();
+    } else {
+      combo = 1;
+      heat = Math.min(100, heat + 16);
+      rpm = Math.max(900, rpm * 0.55);
+      shake = 10;
+      flashColor = "#ff385c";
+      flashAlpha = 0.24;
+      showFeedback(rpm < zoneStart ? "EARLY SHIFT" : "LATE SHIFT", "#ff385c");
+      spawnBurst(cx, cy, radius * 0.88, needleAngle, "#ff385c", 16);
+      playTone(170, 0.2, "sawtooth", 0.09, 100);
+      if (heat >= 100) {
+        endGame("OVER-REV");
+      }
+    }
+
+    if (speedKmh > topSpeed) topSpeed = speedKmh;
+    if (score > best) {
+      best = score;
+      localStorage.setItem(BEST_KEY, String(best));
+    }
+    syncHud();
+  }
+
+  function syncHud() {
+    scoreVal.textContent = score.toLocaleString();
+    bestVal.textContent = best.toLocaleString();
+    comboVal.textContent = `x${combo}`;
+  }
+
+  function rpmToAngle(r) {
+    const t = Math.max(0, Math.min(1, r / MAX_RPM));
+    return START_ANGLE + t * ANGLE_SPAN;
+  }
+
+  // Controls
+  function setThrottle(active) {
+    throttling = active;
+    throttleBtn.classList.toggle("active", active);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+      e.preventDefault();
+      if (mode === "menu" || mode === "gameover") {
+        startGame();
+      } else {
+        setThrottle(true);
+      }
+    } else if (
+      e.code === "ShiftLeft" ||
+      e.code === "ShiftRight" ||
+      e.code === "Enter" ||
+      e.code === "ArrowRight" ||
+      e.code === "KeyE"
+    ) {
+      e.preventDefault();
+      if (mode === "playing") triggerShift();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+      setThrottle(false);
+    }
+  });
+
+  throttleBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    setThrottle(true);
+  });
+  window.addEventListener("pointerup", () => setThrottle(false));
+  throttleBtn.addEventListener("pointercancel", () => setThrottle(false));
+
+  shiftBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    triggerShift();
+  });
+
+  muteBtn.addEventListener("click", () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+  });
+
+  startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
+
+  // Update loop
+  let lastTime = performance.now();
+  function update(dt) {
+    if (shiftCooldown > 0) shiftCooldown -= dt;
+    if (shake > 0) shake = Math.max(0, shake - dt * 32);
+    if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
+    if (feedbackLife > 0) feedbackLife = Math.max(0, feedbackLife - dt);
+
+    if (mode === "menu") {
+      // Idle rev animation on menu
+      const t = performance.now() * 0.0012;
+      rpm = 1800 + Math.sin(t) * 900 + Math.sin(t * 2.7) * 350;
+      needleRpm += (rpm - needleRpm) * Math.min(1, dt * 10);
+      return;
+    }
+
+    if (mode === "playing") {
+      // Torque scales with gear challenge
+      const accel = 2400 + Math.min(1800, (gear - 1) * 210);
+      const engineBrake = 1550;
+
+      if (throttling) {
+        rpm += accel * dt;
+        speedKmh += (12 + (rpm / MAX_RPM) * 18) * dt;
+      } else {
+        rpm -= engineBrake * dt;
+        speedKmh = Math.max(0, speedKmh - 10 * dt);
+      }
+
+      // Clamp floor & slight rev bounce at limiter
+      if (rpm < 750) rpm = 750;
+      if (rpm > MAX_RPM) {
+        rpm = MAX_RPM - Math.random() * 240;
+        shake = Math.max(shake, 3.5);
+      }
+
+      // Heat buildup above redline
+      if (rpm >= REDLINE_RPM) {
+        const overRatio = (rpm - REDLINE_RPM) / (MAX_RPM - REDLINE_RPM);
+        heat += (22 + overRatio * 48) * dt;
+        if (Math.random() < dt * 8) {
+          playTone(820, 0.04, "square", 0.025);
+        }
+      } else {
+        heat = Math.max(0, heat - 14 * dt);
+      }
+
+      if (heat >= 100) {
+        endGame("OVER-REV");
+      }
+
+      if (speedKmh > topSpeed) topSpeed = speedKmh;
+    } else if (mode === "gameover") {
+      rpm = Math.max(0, rpm - 3800 * dt);
+    }
+
+    // Smooth needle + trail
+    needleRpm += (rpm - needleRpm) * Math.min(1, dt * 22);
+    needleTrail.push(needleRpm);
+    if (needleTrail.length > 8) needleTrail.shift();
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Update kinetic speed lines
+    const speedFactor = mode === "playing" ? 0.35 + speedKmh / 220 : 0.15;
+    for (const line of speedLines) {
+      line.dist += speedFactor * dt * 1.1;
+      if (line.dist > 1.35) {
+        line.dist = 0.32 + Math.random() * 0.12;
+        line.angle = Math.random() * Math.PI * 2;
+      }
+    }
+
+    updateEngineAudio(dt);
+  }
+
+  // Render loop
+  function render() {
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const radius = Math.min(width, height) * 0.34;
+
+    ctx.save();
+    if (shake > 0.2) {
+      ctx.translate(
+        (Math.random() - 0.5) * shake,
+        (Math.random() - 0.5) * shake
+      );
+    }
+
+    // Background gradient
+    const bgGrad = ctx.createRadialGradient(cx, cy, radius * 0.1, cx, cy, Math.max(width, height) * 0.72);
+    bgGrad.addColorStop(0, "#101a28");
+    bgGrad.addColorStop(0.55, "#080c13");
+    bgGrad.addColorStop(1, "#04060a");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(-30, -30, width + 60, height + 60);
+
+    // Kinetic speed lines radiating from center
+    const maxR = Math.hypot(width, height) * 0.55;
+    ctx.lineCap = "round";
+    for (const line of speedLines) {
+      const r1 = line.dist * maxR;
+      const r2 = (line.dist + line.len) * maxR;
+      const alpha = line.alpha * Math.min(1, 0.25 + speedKmh / 240);
+      ctx.strokeStyle = rpm >= REDLINE_RPM
+        ? `rgba(255, 56, 92, ${alpha})`
+        : `rgba(0, 229, 255, ${alpha * 0.65})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(line.angle) * r1, cy + Math.sin(line.angle) * r1);
+      ctx.lineTo(cx + Math.cos(line.angle) * r2, cy + Math.sin(line.angle) * r2);
+      ctx.stroke();
+    }
+
+    // Outer bezel ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.07, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(8, 12, 18, 0.85)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.stroke();
+
+    // Base track arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, START_ANGLE, END_ANGLE);
+    ctx.lineWidth = Math.max(12, radius * 0.085);
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+    ctx.stroke();
+
+    // Redline arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, rpmToAngle(REDLINE_RPM), END_ANGLE);
+    ctx.lineWidth = Math.max(12, radius * 0.085);
+    ctx.strokeStyle = "rgba(255, 56, 92, 0.32)";
+    ctx.stroke();
+
+    // Target Shift Zone arc (glowing green)
+    if (mode !== "menu") {
+      const zs = rpmToAngle(zoneStart);
+      const ze = rpmToAngle(zoneEnd);
+      ctx.save();
+      ctx.shadowBlur = 18;
+      ctx.shadowColor = "#22f59b";
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, zs, ze);
+      ctx.lineWidth = Math.max(14, radius * 0.095);
+      ctx.strokeStyle = "#22f59b";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Active RPM progress arc
+    const needleAngle = rpmToAngle(needleRpm);
+    const activeColor =
+      needleRpm >= REDLINE_RPM
+        ? "#ff385c"
+        : needleRpm >= zoneStart && needleRpm <= zoneEnd
+        ? "#22f59b"
+        : "#00e5ff";
+
+    ctx.save();
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = activeColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.89, START_ANGLE, needleAngle);
+    ctx.lineWidth = Math.max(5, radius * 0.028);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = activeColor;
+    ctx.stroke();
+    ctx.restore();
+
+    // Tick marks & numbers (0..9)
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 36; i++) {
+      const r = (i / 36) * MAX_RPM;
+      const a = rpmToAngle(r);
+      const isMajor = i % 4 === 0;
+      const inner = isMajor ? radius * 0.77 : radius * 0.83;
+      const outer = radius * 0.94;
+      const isRed = r >= REDLINE_RPM;
+
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+      ctx.lineWidth = isMajor ? 3 : 1.5;
+      ctx.strokeStyle = isRed ? "#ff385c" : "rgba(238, 244, 255, 0.75)";
+      ctx.stroke();
+
+      if (isMajor) {
+        const labelR = radius * 0.65;
+        ctx.font = `800 ${Math.max(14, Math.round(radius * 0.11))}px system-ui, sans-serif`;
+        ctx.fillStyle = isRed ? "#ff5c7a" : "#d9e6fa";
+        ctx.fillText(String(i / 4), cx + Math.cos(a) * labelR, cy + Math.sin(a) * labelR);
+      }
+    }
+
+    // Center digital readout (Gear + Speed + Heat bar)
+    ctx.font = `800 ${Math.max(11, Math.round(radius * 0.065))}px system-ui, sans-serif`;
+    ctx.fillStyle = "#8a9bb5";
+    ctx.fillText("GEAR", cx, cy - radius * 0.34);
+
+    ctx.font = `900 ${Math.max(36, Math.round(radius * 0.34))}px system-ui, sans-serif`;
+    ctx.fillStyle = "#eef4ff";
+    ctx.fillText(String(gear), cx, cy - radius * 0.12);
+
+    ctx.font = `800 ${Math.max(16, Math.round(radius * 0.12))}px system-ui, sans-serif`;
+    ctx.fillStyle = "#00e5ff";
+    ctx.fillText(`${Math.round(speedKmh)} KM/H`, cx, cy + radius * 0.25);
+
+    // Heat bar below speed
+    const barW = radius * 0.72;
+    const barH = Math.max(7, radius * 0.036);
+    const barX = cx - barW / 2;
+    const barY = cy + radius * 0.4;
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    ctx.fillRect(barX, barY, barW, barH);
+    const heatColor = heat > 75 ? "#ff385c" : heat > 45 ? "#ffb703" : "#00e5ff";
+    ctx.fillStyle = heatColor;
+    ctx.fillRect(barX, barY, barW * (heat / 100), barH);
+    ctx.font = `700 ${Math.max(9, Math.round(radius * 0.048))}px system-ui, sans-serif`;
+    ctx.fillStyle = "#8a9bb5";
+    ctx.fillText("HEAT", cx, barY + barH + 13);
+
+    // Needle afterglow trail
+    for (let i = 0; i < needleTrail.length; i++) {
+      const a = rpmToAngle(needleTrail[i]);
+      const frac = (i + 1) / needleTrail.length;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * radius * 0.9, cy + Math.sin(a) * radius * 0.9);
+      ctx.lineWidth = 3 * frac;
+      ctx.strokeStyle =
+        needleRpm >= REDLINE_RPM
+          ? `rgba(255, 56, 92, ${frac * 0.18})`
+          : `rgba(0, 229, 255, ${frac * 0.14})`;
+      ctx.stroke();
+    }
+
+    // Main needle
+    ctx.save();
+    ctx.shadowBlur = 14;
+    ctx.shadowColor = activeColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(needleAngle) * radius * 0.14, cy - Math.sin(needleAngle) * radius * 0.14);
+    ctx.lineTo(cx + Math.cos(needleAngle) * radius * 0.93, cy + Math.sin(needleAngle) * radius * 0.93);
+    ctx.lineWidth = Math.max(4, radius * 0.022);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+    ctx.restore();
+
+    // Center cap
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(10, radius * 0.06), 0, Math.PI * 2);
+    ctx.fillStyle = "#0e1724";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = activeColor;
+    ctx.stroke();
+
+    // Particles
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating shift feedback text
+    if (feedbackLife > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, feedbackLife * 1.6);
+      ctx.font = `900 ${Math.max(20, Math.round(radius * 0.14))}px system-ui, sans-serif`;
+      ctx.fillStyle = feedbackColor;
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = feedbackColor;
+      ctx.fillText(feedbackText, cx, cy - radius * 0.72 - (1 - feedbackLife) * 26);
+      ctx.restore();
+    }
+
+    // Screen flash
+    if (flashAlpha > 0) {
+      ctx.fillStyle = flashColor;
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillRect(-30, -30, width + 60, height + 60);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();

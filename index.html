@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kinetic Tachometer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Kinetic Tachometer Game"></canvas>
+
+  <!-- Minimal top bar -->
+  <div class="hud-top">
+    <div class="stat-pill">
+      <span class="label">SCORE</span>
+      <span class="value" id="scoreVal">0</span>
+    </div>
+    <div class="stat-pill">
+      <span class="label">BEST</span>
+      <span class="value" id="bestVal">0</span>
+    </div>
+    <div class="stat-pill combo-pill" id="comboPill">
+      <span class="label">COMBO</span>
+      <span class="value" id="comboVal">x1</span>
+    </div>
+    <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+  </div>
+
+  <!-- On-screen touch/mouse action buttons (visible during play) -->
+  <div class="controls-bar hidden" id="controlsBar">
+    <button class="action-btn throttle-btn" id="throttleBtn">
+      <span>HOLD</span>
+      <strong>GAS</strong>
+    </button>
+    <button class="action-btn shift-btn" id="shiftBtn">
+      <span>PRESS</span>
+      <strong>SHIFT</strong>
+    </button>
+  </div>
+
+  <!-- Start overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="panel">
+      <div class="badge">PRECISION ARCADE</div>
+      <h1>KINETIC<br /><span>TACHOMETER</span></h1>
+      <p class="subtitle">Hold throttle to climb. Shift inside the glowing zone. Don't blow the redline.</p>
+      <div class="key-hints">
+        <div><kbd>SPACE</kbd> / <kbd>HOLD</kbd> Throttle</div>
+        <div><kbd>SHIFT</kbd> / <kbd>ENTER</kbd> Shift Gear</div>
+      </div>
+      <button class="primary-btn" id="startBtn">IGNITE</button>
+    </div>
+  </div>
+
+  <!-- Game Over overlay -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="panel">
+      <div class="badge danger" id="endBadge">ENGINE BLOWN</div>
+      <h2 id="endTitle">OVER-REV</h2>
+      <div class="summary-grid">
+        <div class="summary-item">
+          <span class="label">SCORE</span>
+          <span class="value" id="finalScore">0</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">BEST</span>
+          <span class="value" id="finalBest">0</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">TOP SPEED</span>
+          <span class="value" id="finalSpeed">0 KM/H</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">PERFECTS</span>
+          <span class="value" id="finalPerfects">0</span>
+        </div>
+      </div>
+      <button class="primary-btn" id="retryBtn">RE-IGNITE</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
