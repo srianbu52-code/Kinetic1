@@ -60,6 +60,7 @@
   let particles = [];
   let speedLines = [];
   let gears = [];
+  let crankAngle = 0;
   let shiftCooldown = 0;
 
   // Audio
@@ -488,11 +489,15 @@
     if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
     if (feedbackLife > 0) feedbackLife = Math.max(0, feedbackLife - dt);
 
-    // Rotate steampunk gears (faster with RPM)
+    // Rotate steampunk gears & mechanical crank (faster with RPM)
     const gearBoost = mode === "playing" ? 1 + (rpm / MAX_RPM) * 1.9 : 0.7;
     for (const g of gears) {
       g.angle += g.speed * g.dir * gearBoost * dt;
     }
+    const crankSpeed = mode === "playing"
+      ? 1.6 + (rpm / MAX_RPM) * 12.5
+      : 1.4;
+    crankAngle += crankSpeed * dt;
 
     if (mode === "menu") {
       // Idle rev animation on menu
@@ -623,6 +628,9 @@
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
     ctx.fill();
+
+    // Animated mechanical crank and rotating shaft (lower steampunk assembly)
+    drawCrankAndShaft(cx, cy, radius);
 
     // Kinetic speed lines radiating from center
     const maxR = Math.hypot(width, height) * 0.55;
@@ -819,6 +827,162 @@
       ctx.globalAlpha = flashAlpha;
       ctx.fillRect(-30, -30, width + 60, height + 60);
       ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  function drawCrankAndShaft(cx, cy, radius) {
+    // Position the rotating shaft symmetrically across the lower viewport
+    const shaftY = Math.min(height - 92, cy + radius * 1.02);
+    const shaftHalfW = Math.min(width * 0.42, radius * 1.9);
+    const shaftH = Math.max(12, radius * 0.085);
+
+    ctx.save();
+
+    // --- 1. Horizontal Rotating Shaft ---
+    const shaftGrad = ctx.createLinearGradient(0, shaftY - shaftH / 2, 0, shaftY + shaftH / 2);
+    shaftGrad.addColorStop(0, "#3a2810");
+    shaftGrad.addColorStop(0.28, "#f2c86b");
+    shaftGrad.addColorStop(0.55, "#b38328");
+    shaftGrad.addColorStop(0.85, "#4f3714");
+    shaftGrad.addColorStop(1, "#221608");
+
+    ctx.fillStyle = shaftGrad;
+    ctx.fillRect(cx - shaftHalfW, shaftY - shaftH / 2, shaftHalfW * 2, shaftH);
+
+    // Subtle moving helical highlight bands to show shaft rotation
+    const bandSpacing = 28;
+    const bandOffset = (crankAngle * 14) % bandSpacing;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - shaftHalfW, shaftY - shaftH / 2, shaftHalfW * 2, shaftH);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255, 240, 185, 0.28)";
+    ctx.lineWidth = 3;
+    for (let x = cx - shaftHalfW - bandSpacing + bandOffset; x < cx + shaftHalfW + bandSpacing; x += bandSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(x, shaftY - shaftH / 2);
+      ctx.lineTo(x + 8, shaftY + shaftH / 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Shaft outer bevel outline
+    ctx.strokeStyle = "rgba(255, 218, 120, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - shaftHalfW, shaftY - shaftH / 2, shaftHalfW * 2, shaftH);
+
+    // Bearing collars on both ends
+    for (const side of [-1, 1]) {
+      const bx = cx + side * shaftHalfW * 0.78;
+      const bw = Math.max(16, shaftH * 0.95);
+      const bh = shaftH * 2.15;
+      ctx.fillStyle = "#181d2b";
+      ctx.strokeStyle = side === -1 ? "rgba(0, 212, 255, 0.55)" : "rgba(168, 85, 247, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx - bw / 2, shaftY - bh / 2, bw, bh, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Collar bolts
+      ctx.fillStyle = "#e8c068";
+      ctx.beginPath();
+      ctx.arc(bx, shaftY - bh * 0.32, 2.2, 0, Math.PI * 2);
+      ctx.arc(bx, shaftY + bh * 0.32, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // --- 2. Slider-Crank Assembly (Left Flywheel + Rod + Piston) ---
+    const crankX = cx - Math.min(width * 0.24, radius * 1.18);
+    const crankY = shaftY;
+    const crankR = Math.max(18, radius * 0.14);
+    const rodLen = Math.max(56, radius * 0.48);
+
+    // True slider-crank kinematics
+    const pinX = crankX + Math.cos(crankAngle) * crankR;
+    const pinY = crankY + Math.sin(crankAngle) * crankR;
+    const dy = pinY - crankY;
+    const pistonX = pinX + Math.sqrt(Math.max(0, rodLen * rodLen - dy * dy));
+    const pistonY = crankY;
+
+    // Cylinder sleeve behind piston
+    const cylW = crankR * 2.4;
+    const cylH = shaftH * 2.1;
+    const cylX = crankX + rodLen - crankR * 1.25;
+    ctx.fillStyle = "rgba(12, 16, 28, 0.85)";
+    ctx.strokeStyle = "rgba(0, 212, 255, 0.4)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cylX, pistonY - cylH / 2, cylW, cylH, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Sliding brass piston
+    const pisW = Math.max(18, crankR * 0.95);
+    const pisH = cylH * 0.72;
+    const pisGrad = ctx.createLinearGradient(pistonX - pisW / 2, pistonY - pisH / 2, pistonX - pisW / 2, pistonY + pisH / 2);
+    pisGrad.addColorStop(0, "#ffe484");
+    pisGrad.addColorStop(0.5, "#c9962f");
+    pisGrad.addColorStop(1, "#5c3c0e");
+    ctx.fillStyle = pisGrad;
+    ctx.strokeStyle = "rgba(255, 232, 150, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(pistonX - pisW / 2, pistonY - pisH / 2, pisW, pisH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating crank wheel / flywheel
+    const wheelGrad = ctx.createRadialGradient(crankX - 4, crankY - 4, 2, crankX, crankY, crankR * 1.35);
+    wheelGrad.addColorStop(0, "#ffe484");
+    wheelGrad.addColorStop(0.55, "#b38328");
+    wheelGrad.addColorStop(1, "#3b2609");
+    ctx.beginPath();
+    ctx.arc(crankX, crankY, crankR * 1.28, 0, Math.PI * 2);
+    ctx.fillStyle = wheelGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(168, 85, 247, 0.55)";
+    ctx.stroke();
+
+    // Inner recessed ring on crank wheel
+    ctx.beginPath();
+    ctx.arc(crankX, crankY, crankR * 0.85, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(10, 12, 22, 0.78)";
+    ctx.fill();
+
+    // Crank arm from center to crank pin
+    ctx.strokeStyle = "#f2c86b";
+    ctx.lineWidth = Math.max(6, shaftH * 0.52);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(crankX, crankY);
+    ctx.lineTo(pinX, pinY);
+    ctx.stroke();
+
+    // Connecting rod (crank pin -> piston)
+    ctx.strokeStyle = "#d9b04c";
+    ctx.lineWidth = Math.max(5, shaftH * 0.38);
+    ctx.beginPath();
+    ctx.moveTo(pinX, pinY);
+    ctx.lineTo(pistonX, pistonY);
+    ctx.stroke();
+
+    // Glowing neon pivot pins
+    for (const [px, py, color] of [
+      [crankX, crankY, "#a855f7"],
+      [pinX, pinY, "#00e5ff"],
+      [pistonX, pistonY, "#00e5ff"],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(4, shaftH * 0.28), 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0f1a";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
     }
 
     ctx.restore();
