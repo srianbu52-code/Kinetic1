@@ -29,8 +29,12 @@
   <!-- On-screen touch/mouse action buttons (visible during play) -->
   <div class="controls-bar hidden" id="controlsBar">
     <button class="action-btn throttle-btn" id="throttleBtn">
-      <span>HOLD</span>
+      <span>HOLD · LMB</span>
       <strong>GAS</strong>
+    </button>
+    <button class="action-btn stabilize-btn" id="stabilizeBtn">
+      <span>HOLD · RMB</span>
+      <strong>STABILIZE</strong>
     </button>
     <button class="action-btn shift-btn" id="shiftBtn">
       <span>PRESS</span>
@@ -52,7 +56,8 @@
         <span class="play-btn-text">PLAY</span>
       </button>
       <div class="key-hints">
-        <div><kbd>SPACE</kbd> / <kbd>HOLD</kbd> Throttle</div>
+        <div><kbd>SPACE</kbd> / <kbd>LMB</kbd> Accelerate</div>
+        <div><kbd>S</kbd> / <kbd>RMB</kbd> Stabilize</div>
         <div><kbd>SHIFT</kbd> / <kbd>ENTER</kbd> Shift Gear</div>
       </div>
     </div>

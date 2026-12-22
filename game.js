@@ -9,6 +9,7 @@
   const muteBtn = document.getElementById("muteBtn");
   const controlsBar = document.getElementById("controlsBar");
   const throttleBtn = document.getElementById("throttleBtn");
+  const stabilizeBtn = document.getElementById("stabilizeBtn");
   const shiftBtn = document.getElementById("shiftBtn");
   const startOverlay = document.getElementById("startOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
@@ -45,6 +46,7 @@
   let combo = 1;
   let perfects = 0;
   let throttling = false;
+  let stabilizing = false;
 
   // Target shift zone (in RPM)
   let zoneStart = 5800;
@@ -435,6 +437,11 @@
     throttleBtn.classList.toggle("active", active);
   }
 
+  function setStabilize(active) {
+    stabilizing = active;
+    stabilizeBtn.classList.toggle("active", active);
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
@@ -443,6 +450,9 @@
       } else {
         setThrottle(true);
       }
+    } else if (e.code === "KeyS" || e.code === "ArrowDown" || e.code === "KeyB") {
+      e.preventDefault();
+      if (mode === "playing") setStabilize(true);
     } else if (
       e.code === "ShiftLeft" ||
       e.code === "ShiftRight" ||
@@ -458,6 +468,19 @@
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       setThrottle(false);
+    } else if (e.code === "KeyS" || e.code === "ArrowDown" || e.code === "KeyB") {
+      setStabilize(false);
+    }
+  });
+
+  // Canvas mouse controls: Left-Click = Accelerate, Right-Click = Stabilize
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("pointerdown", (e) => {
+    if (mode !== "playing") return;
+    if (e.button === 2) {
+      setStabilize(true);
+    } else if (e.button === 0) {
+      setThrottle(true);
     }
   });
 
@@ -465,8 +488,16 @@
     e.preventDefault();
     setThrottle(true);
   });
-  window.addEventListener("pointerup", () => setThrottle(false));
+  stabilizeBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    setStabilize(true);
+  });
+  window.addEventListener("pointerup", () => {
+    setThrottle(false);
+    setStabilize(false);
+  });
   throttleBtn.addEventListener("pointercancel", () => setThrottle(false));
+  stabilizeBtn.addEventListener("pointercancel", () => setStabilize(false));
 
   shiftBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -515,6 +546,12 @@
       if (throttling) {
         rpm += accel * dt;
         speedKmh += (12 + (rpm / MAX_RPM) * 18) * dt;
+      } else if (stabilizing) {
+        // Active flywheel stabilizer smoothly damps RPM and cools heat
+        rpm -= (engineBrake * 1.45) * dt;
+        heat = Math.max(0, heat - 26 * dt);
+        shake = Math.max(0, shake - dt * 18);
+        speedKmh = Math.max(0, speedKmh - 16 * dt);
       } else {
         rpm -= engineBrake * dt;
         speedKmh = Math.max(0, speedKmh - 10 * dt);

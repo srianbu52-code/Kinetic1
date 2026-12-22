@@ -146,6 +146,17 @@ body {
   transform: scale(0.96);
 }
 
+.stabilize-btn {
+  border-color: rgba(168, 85, 247, 0.45);
+}
+
+.stabilize-btn.active,
+.stabilize-btn:active {
+  border-color: #a855f7;
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.45);
+  transform: scale(0.96);
+}
+
 .shift-btn {
   border-color: rgba(34, 245, 155, 0.45);
 }
