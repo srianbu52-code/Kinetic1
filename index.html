@@ -63,6 +63,33 @@
     </div>
   </div>
 
+  <!-- Level Complete overlay -->
+  <div class="overlay hidden" id="levelCompleteOverlay">
+    <div class="panel">
+      <div class="badge" style="color:#22f59b;border-color:rgba(34,245,155,0.5);">TUTORIAL CLEARED</div>
+      <h2>LEVEL 1<br />COMPLETE</h2>
+      <div class="summary-grid">
+        <div class="summary-item">
+          <span class="label">SCORE</span>
+          <span class="value" id="lcScore">0</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">BONUS</span>
+          <span class="value" style="color:#22f59b;">+500</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">OBJECTIVES</span>
+          <span class="value" id="lcObjectives">3 / 3</span>
+        </div>
+        <div class="summary-item">
+          <span class="label">PERFECTS</span>
+          <span class="value" id="lcPerfects">0</span>
+        </div>
+      </div>
+      <button class="primary-btn" id="nextLevelBtn">CONTINUE TO LEVEL 2</button>
+    </div>
+  </div>
+
   <!-- Game Over overlay -->
   <div class="overlay hidden" id="gameOverOverlay">
     <div class="panel">

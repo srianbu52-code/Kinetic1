@@ -12,9 +12,14 @@
   const stabilizeBtn = document.getElementById("stabilizeBtn");
   const shiftBtn = document.getElementById("shiftBtn");
   const startOverlay = document.getElementById("startOverlay");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const lcScore = document.getElementById("lcScore");
+  const lcObjectives = document.getElementById("lcObjectives");
+  const lcPerfects = document.getElementById("lcPerfects");
   const finalScore = document.getElementById("finalScore");
   const finalBest = document.getElementById("finalBest");
   const finalSpeed = document.getElementById("finalSpeed");
@@ -355,6 +360,7 @@
     syncHud();
 
     startOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
     controlsBar.classList.remove("hidden");
     playTone(220, 0.18, "triangle", 0.08, 440);
@@ -391,12 +397,37 @@
     if (tutorialSteps.accel && tutorialSteps.shift && tutorialSteps.stabilize) {
       level = 2;
       score += 500;
+      if (score > best) {
+        best = score;
+        localStorage.setItem(BEST_KEY, String(best));
+      }
+      mode = "levelcomplete";
+      throttling = false;
+      stabilizing = false;
+      throttleBtn.classList.remove("active");
+      stabilizeBtn.classList.remove("active");
+      controlsBar.classList.add("hidden");
+
       flashColor = "#22f59b";
-      flashAlpha = 0.28;
+      flashAlpha = 0.3;
       showFeedback("LEVEL 1 COMPLETE! +500", "#22f59b");
-      playTone(587.33, 0.22, "triangle", 0.12, 880);
+      playTone(587.33, 0.24, "triangle", 0.12, 880);
       syncHud();
+
+      lcScore.textContent = score.toLocaleString();
+      lcObjectives.textContent = "3 / 3";
+      lcPerfects.textContent = String(perfects);
+      levelCompleteOverlay.classList.remove("hidden");
     }
+  }
+
+  function continueToNextLevel() {
+    levelCompleteOverlay.classList.add("hidden");
+    controlsBar.classList.remove("hidden");
+    mode = "playing";
+    heat = Math.max(0, heat * 0.4);
+    showFeedback("LEVEL 2 STARTED!", "#00e5ff");
+    playTone(440, 0.16, "triangle", 0.09, 660);
   }
 
   function recordValidAction() {
@@ -573,6 +604,7 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  nextLevelBtn.addEventListener("click", continueToNextLevel);
   retryBtn.addEventListener("click", startGame);
 
   // Update loop
@@ -1168,14 +1200,20 @@
       ctx.restore();
     }
 
-    // Level 1 Beginner Tutorial Card (guided objectives)
+    // Level 1 Beginner Tutorial Card (guided objectives + progress bar)
     if (mode === "playing" && level === 1) {
       const cardX = 20;
       const cardY = 88;
-      const cardW = 290;
-      const cardH = 118;
+      const cardW = 296;
+      const cardH = 136;
+      const completedCount =
+        (tutorialSteps.accel ? 1 : 0) +
+        (tutorialSteps.shift ? 1 : 0) +
+        (tutorialSteps.stabilize ? 1 : 0);
+      const progressFrac = completedCount / 3;
+
       ctx.save();
-      ctx.fillStyle = "rgba(8, 12, 22, 0.82)";
+      ctx.fillStyle = "rgba(8, 12, 22, 0.84)";
       ctx.strokeStyle = "rgba(0, 229, 255, 0.55)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -1188,18 +1226,40 @@
       ctx.font = `800 11px system-ui, sans-serif`;
       ctx.fillStyle = "#00e5ff";
       ctx.fillText("LEVEL 1 · BEGINNER TUTORIAL", cardX + 14, cardY + 20);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#22f59b";
+      ctx.fillText(`${completedCount}/3`, cardX + cardW - 14, cardY + 20);
 
       const items = [
         { done: tutorialSteps.accel, text: "Hold SPACE / LMB to Accelerate" },
         { done: tutorialSteps.shift, text: "Press SHIFT inside GREEN zone" },
         { done: tutorialSteps.stabilize, text: "Hold S / RMB to Stabilize" },
       ];
+      ctx.textAlign = "left";
       ctx.font = `700 12px system-ui, sans-serif`;
       items.forEach((item, idx) => {
         const iy = cardY + 48 + idx * 24;
         ctx.fillStyle = item.done ? "#22f59b" : "#eef4ff";
         ctx.fillText(`${item.done ? "✓" : "○"}  ${item.text}`, cardX + 14, iy);
       });
+
+      // Progress bar track
+      const pbX = cardX + 14;
+      const pbY = cardY + cardH - 18;
+      const pbW = cardW - 28;
+      const pbH = 7;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(pbX, pbY, pbW, pbH, 999);
+      ctx.fill();
+
+      // Progress bar fill
+      if (progressFrac > 0) {
+        ctx.fillStyle = "#22f59b";
+        ctx.beginPath();
+        ctx.roundRect(pbX, pbY, pbW * progressFrac, pbH, 999);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
