@@ -64,6 +64,11 @@
   let particles = [];
   let speedLines = [];
   let gears = [];
+  let windStreaks = [];
+  let windForce = 0;       // current RPM/s push (+ tailwind, - headwind)
+  let windTarget = 0;      // target RPM/s
+  let windTimer = 4.5;     // seconds until next gust/lull change
+  let windLabel = "CALM LULL";
   let crankAngle = 0;
   let shiftCooldown = 0;
 
@@ -96,6 +101,16 @@
         dist: 0.35 + Math.random() * 0.9,
         len: 0.08 + Math.random() * 0.16,
         alpha: 0.12 + Math.random() * 0.35,
+      });
+    }
+    windStreaks = [];
+    for (let i = 0; i < 24; i++) {
+      windStreaks.push({
+        x: Math.random(),
+        y: Math.random(),
+        len: 40 + Math.random() * 90,
+        speed: 0.6 + Math.random() * 0.8,
+        alpha: 0.08 + Math.random() * 0.2,
       });
     }
   }
@@ -545,18 +560,47 @@
       const accel = 2400 + Math.min(1800, (gear - 1) * 210);
       const engineBrake = 1550;
 
+      // Update changing wind gusts & lull periods
+      windTimer -= dt;
+      if (windTimer <= 0) {
+        const roll = Math.random();
+        if (roll < 0.34) {
+          windTarget = 0;
+          windLabel = "CALM LULL";
+          windTimer = 3.5 + Math.random() * 2.5;
+        } else if (roll < 0.67) {
+          windTarget = 380 + Math.random() * 520;
+          windLabel = "TAILWIND GUST";
+          windTimer = 3.0 + Math.random() * 3.0;
+        } else {
+          windTarget = -(340 + Math.random() * 480);
+          windLabel = "HEADWIND GUST";
+          windTimer = 3.0 + Math.random() * 3.0;
+        }
+      }
+      windForce += (windTarget - windForce) * Math.min(1, dt * 1.4);
+
       if (throttling) {
-        rpm += accel * dt;
+        rpm += (accel + windForce) * dt;
         speedKmh += (12 + (rpm / MAX_RPM) * 18) * dt;
       } else if (stabilizing) {
         // Active flywheel stabilizer smoothly damps RPM and cools heat
         rpm -= (engineBrake * 1.45) * dt;
+        rpm += windForce * 0.25 * dt;
         heat = Math.max(0, heat - 26 * dt);
         shake = Math.max(0, shake - dt * 18);
         speedKmh = Math.max(0, speedKmh - 16 * dt);
       } else {
-        rpm -= engineBrake * dt;
+        rpm += (-engineBrake + windForce * 0.75) * dt;
         speedKmh = Math.max(0, speedKmh - 10 * dt);
+      }
+
+      // Move wind streaks across screen
+      const windSpeed = (windForce / 600) * 0.9;
+      for (const s of windStreaks) {
+        s.x += (windSpeed === 0 ? 0.03 : windSpeed * s.speed) * dt;
+        if (s.x > 1.2) s.x = -0.2;
+        if (s.x < -0.2) s.x = 1.2;
       }
 
       // Compute smoothed live RPM rate of change (RPM/sec)
@@ -708,6 +752,27 @@
     ctx.beginPath();
     ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2);
     ctx.fill();
+
+    // Kinetic wind streaks reflecting gusts & lulls
+    if (Math.abs(windForce) > 35) {
+      const intensity = Math.min(1, Math.abs(windForce) / 700);
+      ctx.save();
+      ctx.strokeStyle = windForce > 0
+        ? `rgba(34, 245, 155, ${0.22 * intensity})`
+        : `rgba(168, 85, 247, ${0.24 * intensity})`;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = "round";
+      for (const s of windStreaks) {
+        const sx = s.x * width;
+        const sy = s.y * height;
+        const dir = windForce >= 0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + dir * s.len * (0.4 + intensity * 0.9), sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Two connected rotating flywheels flanking the dial
     drawConnectedFlywheels(cx, cy, radius);
@@ -932,6 +997,34 @@
       ctx.shadowBlur = throttling || stabilizing || rpm >= REDLINE_RPM ? 10 : 0;
       ctx.shadowColor = statusColor;
       ctx.fillText(statusLabel, cx, statusY);
+      ctx.restore();
+    }
+
+    // Live Wind Gust / Lull indicator (top center)
+    if (mode === "playing") {
+      const wf = Math.round(windForce);
+      const wColor = wf > 60 ? "#22f59b" : wf < -60 ? "#a855f7" : "#8a9bb5";
+      const wText =
+        wf > 60
+          ? `TAILWIND ▶ +${wf} RPM/s`
+          : wf < -60
+          ? `◀ HEADWIND ${wf} RPM/s`
+          : "CALM LULL";
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 12px system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(10, 14, 24, 0.72)";
+      ctx.strokeStyle = wColor;
+      ctx.lineWidth = 1.2;
+      const pillW = 204;
+      const pillH = 28;
+      ctx.beginPath();
+      ctx.roundRect(cx - pillW / 2, 22, pillW, pillH, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = wColor;
+      ctx.fillText(wText, cx, 36);
       ctx.restore();
     }
 
